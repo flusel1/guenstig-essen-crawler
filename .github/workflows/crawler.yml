@@ -65,6 +65,9 @@ on:
       overture:
         description: "Fehlende Lokale aus Overture Maps eintragen: 'alle', Regionsname oder 'lat,lng,meter'; mit 'zeigen:' davor nur anzeigen (kostenlos)"
         default: ""
+      overture_bezahlt_usd:
+        description: "Neue Overture-Lokale mit bezahlter Gemini-KI einlesen: Kostendeckel in US-Dollar; Regionen (Komma-getrennt) im Feld bulk_regionen, leer = alle"
+        default: ""
       nur_ketten:
         description: "Nur Ketten-Wochenkarten (z. B. Vinzenzmurr) aktualisieren, sonst nichts (kostenlos)"
         type: boolean
@@ -79,7 +82,7 @@ permissions:
 # Reine Nachschau-Läufe (Name suchen, Ort prüfen, Webseite testen) speichern
 # nichts und warten deshalb nicht hinter einem langen Lauf.
 concurrency:
-  group: ${{ ((github.event.inputs.suche_name || '') != '' || (github.event.inputs.neu_einlesen || '') != '' || (github.event.inputs.overture || '') != '' || (github.event.inputs.pruef_ort || '') != '' || (github.event.inputs.test_url || '') != '' || github.event.inputs.statistik == 'true') && format('nachschau-{0}', github.run_id) || 'speisekarten-crawler' }}
+  group: ${{ ((github.event.inputs.suche_name || '') != '' || (github.event.inputs.neu_einlesen || '') != '' || (github.event.inputs.overture || '') != '' || (github.event.inputs.overture_bezahlt_usd || '') != '' || (github.event.inputs.pruef_ort || '') != '' || (github.event.inputs.test_url || '') != '' || github.event.inputs.statistik == 'true') && format('nachschau-{0}', github.run_id) || 'speisekarten-crawler' }}
   cancel-in-progress: false
 
 jobs:
@@ -178,6 +181,16 @@ jobs:
           GEMINI_PRICE_OUT: "1.50"
         run: python -m guenstig_crawler --refresh --recheck-all-empty --workers 24 --refresh-minutes 320 --refresh-ai-calls 100000 --paid-usd ${{ github.event.inputs.leere_bezahlt_usd }}
 
+      - name: Neue Overture-Lokale einlesen (bezahlte Gemini-KI mit Kostendeckel)
+        if: ${{ (github.event.inputs.overture_bezahlt_usd || '') != '' }}
+        working-directory: crawler
+        env:
+          GEMINI_MODEL: gemini-3.1-flash-lite
+          GEMINI_PRICE_IN: "0.25"
+          GEMINI_PRICE_OUT: "1.50"
+          REGIONEN: ${{ github.event.inputs.bulk_regionen || 'alle' }}
+        run: python -m guenstig_crawler --refresh --nur-neue-overture "$REGIONEN" --workers 24 --refresh-minutes 320 --refresh-ai-calls 100000 --paid-usd ${{ github.event.inputs.overture_bezahlt_usd }}
+
       - name: Alte 10er-Auswahl neu einlesen (bezahlte Gemini-KI mit Kostendeckel)
         if: ${{ (github.event.inputs.auswahl_bezahlt_usd || '') != '' }}
         working-directory: crawler
@@ -199,14 +212,14 @@ jobs:
       # Mit Supabase: Gebiete in München und Köln abarbeiten, in denen die App
       # genutzt wurde (meistgefragte zuerst).
       - name: Crawlen nach Supabase
-        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && (github.event.inputs.auswahl_bezahlt_usd || '') == '' && (github.event.inputs.uebersetzen_bezahlt_usd || '') == '' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && (github.event.inputs.overture || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && (github.event.inputs.leere_bezahlt_usd || '') == '' && github.event.inputs.hours_max_cost_usd == '' && github.event.inputs.nur_ketten != 'true' && (env.GEMINI_API_KEY != '' || env.GROQ_API_KEY != '') && env.SUPABASE_URL != '' }}
+        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && (github.event.inputs.auswahl_bezahlt_usd || '') == '' && (github.event.inputs.uebersetzen_bezahlt_usd || '') == '' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && (github.event.inputs.overture || '') == '' && (github.event.inputs.overture_bezahlt_usd || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && (github.event.inputs.leere_bezahlt_usd || '') == '' && github.event.inputs.hours_max_cost_usd == '' && github.event.inputs.nur_ketten != 'true' && (env.GEMINI_API_KEY != '' || env.GROQ_API_KEY != '') && env.SUPABASE_URL != '' }}
         working-directory: crawler
         run: python -m guenstig_crawler --supabase --limit ${{ github.event.inputs.limit || '80' }} ${{ github.event.inputs.forget_empty_since != '' && format('--forget-empty-since {0}', github.event.inputs.forget_empty_since) || '' }}
 
       # Alle gespeicherten Lokale auffrischen: 12 Webseiten gleichzeitig abrufen,
       # mit dem letzten Stand vergleichen, die KI nur bei geänderten Preisen fragen.
       - name: Speisekarten auffrischen
-        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && (github.event.inputs.auswahl_bezahlt_usd || '') == '' && (github.event.inputs.uebersetzen_bezahlt_usd || '') == '' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && (github.event.inputs.overture || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && (github.event.inputs.leere_bezahlt_usd || '') == '' && github.event.inputs.hours_max_cost_usd == '' && github.event.inputs.nur_ketten != 'true' && (env.GEMINI_API_KEY != '' || env.GROQ_API_KEY != '') && env.SUPABASE_URL != '' }}
+        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && (github.event.inputs.auswahl_bezahlt_usd || '') == '' && (github.event.inputs.uebersetzen_bezahlt_usd || '') == '' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && (github.event.inputs.overture || '') == '' && (github.event.inputs.overture_bezahlt_usd || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && (github.event.inputs.leere_bezahlt_usd || '') == '' && github.event.inputs.hours_max_cost_usd == '' && github.event.inputs.nur_ketten != 'true' && (env.GEMINI_API_KEY != '' || env.GROQ_API_KEY != '') && env.SUPABASE_URL != '' }}
         continue-on-error: true
         working-directory: crawler
         run: python -m guenstig_crawler --refresh --workers 12 --refresh-minutes 30 ${{ github.event.inputs.leere_neu_pruefen != '' && format('--recheck-empty "{0}"', github.event.inputs.leere_neu_pruefen) || '' }} ${{ github.event.inputs.leere_alle_neu_abrufen == 'true' && '--recheck-all-empty' || '' }}
@@ -214,7 +227,7 @@ jobs:
       # Öffnungszeiten von den Webseiten nachtragen, wo OpenStreetMap keine kennt.
       # Nur Groq (kostenlos), damit das Gemini-Kontingent für Speisekarten bleibt.
       - name: Öffnungszeiten nachtragen
-        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && (github.event.inputs.auswahl_bezahlt_usd || '') == '' && (github.event.inputs.uebersetzen_bezahlt_usd || '') == '' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && (github.event.inputs.overture || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && (github.event.inputs.leere_bezahlt_usd || '') == '' && github.event.inputs.hours_max_cost_usd == '' && github.event.inputs.nur_ketten != 'true' && env.GROQ_API_KEY != '' && env.SUPABASE_URL != '' && (github.event.inputs.hours_backfill || '150') != '0' }}
+        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && (github.event.inputs.auswahl_bezahlt_usd || '') == '' && (github.event.inputs.uebersetzen_bezahlt_usd || '') == '' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && (github.event.inputs.overture || '') == '' && (github.event.inputs.overture_bezahlt_usd || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && (github.event.inputs.leere_bezahlt_usd || '') == '' && github.event.inputs.hours_max_cost_usd == '' && github.event.inputs.nur_ketten != 'true' && env.GROQ_API_KEY != '' && env.SUPABASE_URL != '' && (github.event.inputs.hours_backfill || '150') != '0' }}
         continue-on-error: true
         working-directory: crawler
         run: python -m guenstig_crawler --hours-backfill ${{ github.event.inputs.hours_backfill || '150' }} --workers 3 --hours-minutes 20
@@ -227,7 +240,7 @@ jobs:
       # Gerichtnamen und Angebote fürs englische App-Menü übersetzen.
       # Nur Groq (kostenlos); was heute nicht klappt, kommt beim nächsten Lauf.
       - name: Gerichte ins Englische übersetzen
-        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && (github.event.inputs.auswahl_bezahlt_usd || '') == '' && (github.event.inputs.uebersetzen_bezahlt_usd || '') == '' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && (github.event.inputs.overture || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && github.event.inputs.hours_max_cost_usd == '' && env.GROQ_API_KEY != '' && env.SUPABASE_URL != '' }}
+        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && (github.event.inputs.auswahl_bezahlt_usd || '') == '' && (github.event.inputs.uebersetzen_bezahlt_usd || '') == '' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && (github.event.inputs.overture || '') == '' && (github.event.inputs.overture_bezahlt_usd || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && github.event.inputs.hours_max_cost_usd == '' && env.GROQ_API_KEY != '' && env.SUPABASE_URL != '' }}
         continue-on-error: true
         working-directory: crawler
         run: python -m guenstig_crawler --translate 3000
@@ -235,7 +248,7 @@ jobs:
       # Gerichte in Kategorien (Pizza, Pasta, Burger, ...) einordnen: erst per
       # Stichwort, den Rest kostenlos über Groq.
       - name: Gerichte in Kategorien einordnen
-        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && (github.event.inputs.auswahl_bezahlt_usd || '') == '' && (github.event.inputs.uebersetzen_bezahlt_usd || '') == '' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && (github.event.inputs.overture || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && github.event.inputs.hours_max_cost_usd == '' && env.GROQ_API_KEY != '' && env.SUPABASE_URL != '' }}
+        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && (github.event.inputs.auswahl_bezahlt_usd || '') == '' && (github.event.inputs.uebersetzen_bezahlt_usd || '') == '' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && (github.event.inputs.overture || '') == '' && (github.event.inputs.overture_bezahlt_usd || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && github.event.inputs.hours_max_cost_usd == '' && env.GROQ_API_KEY != '' && env.SUPABASE_URL != '' }}
         continue-on-error: true
         working-directory: crawler
         run: python -m guenstig_crawler --classify 5000
