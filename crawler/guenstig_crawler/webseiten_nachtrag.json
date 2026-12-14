@@ -29,5 +29,15 @@
     "website": "https://vinzenzmurr.de/",
     "opening_hours": "Mo-Fr 07:30-18:00; Sa 07:30-13:00",
     "hinweis": "Fehlt in OpenStreetMap; bekommt die zentrale Vinzenzmurr-Wochenkarte (run_chains)"
+  },
+  {
+    "id": "osm-manuell-flori-eichenau",
+    "name": "FLORI",
+    "lat": 48.17314,
+    "lng": 11.32218,
+    "address": "Emmeringer Straße 2, 82223 Eichenau",
+    "phone": "+49 8141 4041244",
+    "website": "https://www.flori-eichenau.de/",
+    "hinweis": "Café/Restaurant am Rathaus; in OSM 14.12.2026 nicht gefunden (Overpass gestört), Koordinaten laut OpenTable"
   }
 ]
