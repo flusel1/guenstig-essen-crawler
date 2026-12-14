@@ -80,3 +80,15 @@ def test_import_only_new_and_dry_run():
     assert ov.import_overture(store, "48.168,11.315,2000", fetch=lambda *a: places) == 1
     assert [r["id"] for r in store.added] == ["osm-ovt-b"]
     assert ov.import_overture(store, "Berlin", fetch=lambda *a: places) == 0
+
+
+def test_new_in_regions_filter():
+    keep = ov.new_in_regions("Fürstenfeldbruck, Speyer", [
+        {"name": "Landkreis Fürstenfeldbruck", "lat": 48.21, "lng": 11.26, "radius_km": 15},
+        {"name": "Speyer", "lat": 49.312, "lng": 8.405, "radius_km": 6},
+        {"name": "Berlin", "lat": 52.52, "lng": 13.40, "radius_km": 22}])
+    assert keep({"id": "osm-ovt-1", "lat": 48.168, "lng": 11.315, "checked_at": None})
+    assert not keep({"id": "osm-ovt-2", "lat": 48.168, "lng": 11.315, "checked_at": "2026-12-14"})
+    assert not keep({"id": "osm-node-3", "lat": 48.168, "lng": 11.315, "checked_at": None})
+    assert not keep({"id": "osm-ovt-4", "lat": 52.52, "lng": 13.40, "checked_at": None})
+    assert keep({"id": "osm-ovt-5", "lat": 49.32, "lng": 8.41, "checked_at": None})

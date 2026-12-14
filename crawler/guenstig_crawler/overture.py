@@ -184,3 +184,17 @@ def import_overture(store, target: str, dry_run: bool = False, fetch=fetch_overt
     print(f"Overture: {total} neue Lokale {'gefunden (nur angezeigt)' if dry_run else 'eingetragen'}",
           file=sys.stderr)
     return total
+
+
+def new_in_regions(names: str, regions: list[dict]):
+    """Filter fürs Auffrischen: nur noch nie gelesene Overture-Lokale in den
+    genannten Regionen (Komma-getrennt, Teil des Namens genügt)."""
+    targets = [g for n in names.split(",") if n.strip() for g in parse_target(n, regions)]
+    print("Nur neue Overture-Lokale in: " + ", ".join(g["name"] for g in targets), file=sys.stderr)
+
+    def keep(r: dict) -> bool:
+        return (str(r.get("id", "")).startswith("osm-ovt-") and not r.get("checked_at")
+                and r.get("lat") is not None
+                and any(distance_m(g["lat"], g["lng"], r["lat"], r["lng"]) <= g["radius_km"] * 1000
+                        for g in targets))
+    return keep
