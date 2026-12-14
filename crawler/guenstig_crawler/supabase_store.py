@@ -150,6 +150,17 @@ class SupabaseStore:
             r = self.session.post(f"{self.url}/dishes", json=rows, timeout=30)
         self._check(r)
 
+    def add_unchecked(self, restaurants: list[dict]) -> None:
+        """Neue Lokale ungeprüft eintragen (checked_at leer): das Auffrischen liest
+        dann ihre Speisekarte. Vorhandene Lokale bleiben unverändert."""
+        rows = [{**{k: r[k] for k in ("id", "name", "lat", "lng", "address", "phone", "website", "hours")},
+                 "fingerprint": {}, "checked_at": None} for r in restaurants]
+        for i in range(0, len(rows), 200):
+            r = self.session.post(f"{self.url}/restaurants",
+                                  headers={"Prefer": "resolution=ignore-duplicates"},
+                                  json=rows[i:i + 200], timeout=60)
+            self._check(r)
+
     def _all(self, table: str, params: dict, page: int = 1000) -> list[dict]:
         rows: list[dict] = []
         while True:
