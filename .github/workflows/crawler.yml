@@ -1,0 +1,219 @@
+name: Speisekarten-Crawler
+
+on:
+  schedule:
+    - cron: "15 8 * * *"  # täglich 9:15 Uhr (Winterzeit), kurz nach dem Zurücksetzen des Gemini-Gratiskontingents
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Max. Restaurants pro Lauf"
+        default: "80"
+      forget_empty_since:
+        description: "Lokale ohne Gerichte seit diesem Zeitpunkt (ISO) erneut prüfen"
+        default: ""
+      bulk_max_cost_usd:
+        description: "Erstbefüllung (bezahlt): Kostendeckel in US-Dollar, leer = normaler Lauf"
+        default: ""
+      bulk_regionen:
+        description: "Erstbefüllung nur für diese Regionen (Komma-getrennt, z. B. Berlin,Hamburg), leer = alle"
+        default: ""
+      test_url:
+        description: "Nur diese Webseite testweise auswerten (nichts speichern)"
+        default: ""
+      pruef_ort:
+        description: "Ort prüfen (kostenlos): 'Breite,Länge', z. B. 48.179,11.406 – zeigt Lokale dort und ihren Stand"
+        default: ""
+      suche_name:
+        description: "Lokal nach Namen suchen (kostenlos): zeigt Webseite und gespeicherte Gerichte"
+        default: ""
+      statistik:
+        description: "Nur Zahlen zeigen (kostenlos): Lokale, Gerichte, wie viele noch die alte 10er-Auswahl haben"
+        type: boolean
+        default: false
+      neu_einlesen:
+        description: "Lokal nach Namen sofort komplett neu einlesen (kostenlos), z. B. bei einem falschen Preis"
+        default: ""
+      hours_backfill:
+        description: "Öffnungszeiten für so viele bereits erfasste Lokale nachtragen (kostenlos über Groq)"
+        default: "150"
+      zeiten_neu_suchen:
+        description: "Nur Öffnungszeiten suchen (kostenlos): alle Lokale ohne Zeiten erneut prüfen, auch Knöpfe im Browser anklicken"
+        type: boolean
+        default: false
+      hours_max_cost_usd:
+        description: "Öffnungszeiten-Nachtrag für alle Lokale mit bezahlter Gemini-KI: Kostendeckel in US-Dollar, leer = nicht"
+        default: ""
+      leere_neu_pruefen:
+        description: "Reparatur: Lokale ohne Gerichte aus diesem Prüfzeitraum neu auswerten ('START/ENDE', ISO-Zeit), leer = nicht"
+        default: ""
+      leere_alle_neu_abrufen:
+        description: "Alle Lokale ohne Gerichte bald neu abrufen (kostenlos, KI nur bei neuen Preisen, z. B. Bestellshops)"
+        type: boolean
+        default: false
+      leere_bezahlt_usd:
+        description: "Alle Lokale ohne Gerichte jetzt neu abrufen, mit bezahlter Gemini-KI: Kostendeckel in US-Dollar, leer = nicht"
+        default: ""
+      kategorien_bezahlt_usd:
+        description: "Nur Gerichte in Kategorien einordnen: Kostendeckel in US-Dollar für bezahlte Gemini-KI, 0 = kostenlos (Groq), leer = nicht"
+        default: ""
+      nur_ketten:
+        description: "Nur Ketten-Wochenkarten (z. B. Vinzenzmurr) aktualisieren, sonst nichts (kostenlos)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+
+# Nie zwei Crawler-Läufe gleichzeitig: sonst können beide dieselben Gerichte
+# eines Lokals speichern und sie stehen doppelt in der Datenbank.
+# Reine Nachschau-Läufe (Name suchen, Ort prüfen, Webseite testen) speichern
+# nichts und warten deshalb nicht hinter einem langen Lauf.
+concurrency:
+  group: ${{ ((github.event.inputs.suche_name || '') != '' || (github.event.inputs.neu_einlesen || '') != '' || (github.event.inputs.pruef_ort || '') != '' || (github.event.inputs.test_url || '') != '' || github.event.inputs.statistik == 'true') && format('nachschau-{0}', github.run_id) || 'speisekarten-crawler' }}
+  cancel-in-progress: false
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r crawler/requirements.txt
+      # Unsichtbarer Browser für Bestellshops, die ihre Speisekarte per JavaScript laden
+      - name: Browser installieren
+        continue-on-error: true
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Tests
+        working-directory: crawler
+        run: python -m pytest -q tests
+
+      - name: Testauswertung einer Webseite
+        if: ${{ github.event.inputs.test_url != '' }}
+        working-directory: crawler
+        run: python -m guenstig_crawler --test-url "${{ github.event.inputs.test_url }}"
+
+      - name: Lokal nach Namen suchen
+        if: ${{ github.event.inputs.suche_name != '' && github.event.inputs.suche_name != null }}
+        working-directory: crawler
+        run: python -m guenstig_crawler --suche-name "${{ github.event.inputs.suche_name }}"
+
+      - name: Statistik (kostenlos)
+        if: ${{ github.event.inputs.statistik == 'true' }}
+        working-directory: crawler
+        run: python -m guenstig_crawler --statistik
+
+      # Ein Lokal (z. B. nach einem gemeldeten falschen Preis) sofort neu einlesen.
+      # Läuft neben dem täglichen Lauf, weil nur dieses eine Lokal gespeichert wird.
+      - name: Lokal neu einlesen
+        if: ${{ (github.event.inputs.neu_einlesen || '') != '' }}
+        working-directory: crawler
+        run: python -m guenstig_crawler --neu-einlesen "${{ github.event.inputs.neu_einlesen }}"
+
+      - name: Ort prüfen
+        if: ${{ github.event.inputs.pruef_ort != '' && github.event.inputs.pruef_ort != null }}
+        working-directory: crawler
+        run: python -m guenstig_crawler --pruef-ort "${{ github.event.inputs.pruef_ort }}"
+
+      - name: Kategorien bezahlt einordnen (Gemini-KI mit Kostendeckel)
+        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') != '' }}
+        working-directory: crawler
+        env:
+          GEMINI_MODEL: gemini-3.1-flash-lite
+          GEMINI_PRICE_IN: "0.25"
+          GEMINI_PRICE_OUT: "1.50"
+        run: python -m guenstig_crawler --classify 20000 --classify-max-cost-usd ${{ github.event.inputs.kategorien_bezahlt_usd }}
+
+      - name: Nur Ketten-Wochenkarten (z. B. Vinzenzmurr)
+        if: ${{ github.event.inputs.nur_ketten == 'true' }}
+        working-directory: crawler
+        run: python -m guenstig_crawler --chains
+
+      - name: Erstbefüllung (bezahlte Gemini-KI mit Kostendeckel)
+        if: ${{ github.event.inputs.bulk_max_cost_usd != '' && github.event.inputs.bulk_max_cost_usd != null }}
+        working-directory: crawler
+        env:
+          GEMINI_MODEL: gemini-3.1-flash-lite
+          GEMINI_PRICE_IN: "0.25"
+          GEMINI_PRICE_OUT: "1.50"
+        run: python -m guenstig_crawler --bulk --limit 20000 --workers 6 --max-cost-usd ${{ github.event.inputs.bulk_max_cost_usd }} --bulk-regions "${{ github.event.inputs.bulk_regionen }}"
+
+      - name: Lokale ohne Gerichte neu abrufen (bezahlte Gemini-KI mit Kostendeckel)
+        if: ${{ github.event.inputs.leere_bezahlt_usd != '' && github.event.inputs.leere_bezahlt_usd != null }}
+        working-directory: crawler
+        env:
+          GEMINI_MODEL: gemini-3.1-flash-lite
+          GEMINI_PRICE_IN: "0.25"
+          GEMINI_PRICE_OUT: "1.50"
+        run: python -m guenstig_crawler --refresh --recheck-all-empty --workers 24 --refresh-minutes 320 --refresh-ai-calls 100000 --paid-usd ${{ github.event.inputs.leere_bezahlt_usd }}
+
+      # Öffentliches Repository: GitHub-Minuten sind unbegrenzt. Die Zeitlimits
+      # stammen aus der privaten Zeit (2.000 Minuten im Monat) und können wachsen.
+      # Mit Supabase: Gebiete in München und Köln abarbeiten, in denen die App
+      # genutzt wurde (meistgefragte zuerst).
+      - name: Crawlen nach Supabase
+        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && (github.event.inputs.leere_bezahlt_usd || '') == '' && github.event.inputs.hours_max_cost_usd == '' && github.event.inputs.nur_ketten != 'true' && (env.GEMINI_API_KEY != '' || env.GROQ_API_KEY != '') && env.SUPABASE_URL != '' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        working-directory: crawler
+        run: python -m guenstig_crawler --supabase --limit ${{ github.event.inputs.limit || '80' }} ${{ github.event.inputs.forget_empty_since != '' && format('--forget-empty-since {0}', github.event.inputs.forget_empty_since) || '' }}
+
+      # Alle gespeicherten Lokale auffrischen: 12 Webseiten gleichzeitig abrufen,
+      # mit dem letzten Stand vergleichen, die KI nur bei geänderten Preisen fragen.
+      - name: Speisekarten auffrischen
+        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && (github.event.inputs.leere_bezahlt_usd || '') == '' && github.event.inputs.hours_max_cost_usd == '' && github.event.inputs.nur_ketten != 'true' && (env.GEMINI_API_KEY != '' || env.GROQ_API_KEY != '') && env.SUPABASE_URL != '' }}
+        continue-on-error: true
+        timeout-minutes: 28
+        working-directory: crawler
+        run: python -m guenstig_crawler --refresh --workers 12 --refresh-minutes 25 ${{ github.event.inputs.leere_neu_pruefen != '' && format('--recheck-empty "{0}"', github.event.inputs.leere_neu_pruefen) || '' }} ${{ github.event.inputs.leere_alle_neu_abrufen == 'true' && '--recheck-all-empty' || '' }}
+
+      # Öffnungszeiten von den Webseiten nachtragen, wo OpenStreetMap keine kennt.
+      # Nur Groq (kostenlos), damit das Gemini-Kontingent für Speisekarten bleibt.
+      - name: Öffnungszeiten nachtragen
+        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && (github.event.inputs.leere_bezahlt_usd || '') == '' && github.event.inputs.hours_max_cost_usd == '' && github.event.inputs.nur_ketten != 'true' && env.GROQ_API_KEY != '' && env.SUPABASE_URL != '' && (github.event.inputs.hours_backfill || '150') != '0' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        working-directory: crawler
+        run: python -m guenstig_crawler --hours-backfill ${{ github.event.inputs.hours_backfill || '150' }} --workers 3 --hours-minutes 4
+
+      - name: Öffnungszeiten neu suchen (kostenlos, mit Klicks im Browser)
+        if: ${{ github.event.inputs.zeiten_neu_suchen == 'true' && env.GROQ_API_KEY != '' && env.SUPABASE_URL != '' }}
+        working-directory: crawler
+        run: python -m guenstig_crawler --hours-backfill 2000 --hours-recheck --workers 3 --hours-minutes 60
+
+      # Gerichtnamen und Angebote fürs englische App-Menü übersetzen.
+      # Nur Groq (kostenlos); was heute nicht klappt, kommt beim nächsten Lauf.
+      - name: Gerichte ins Englische übersetzen
+        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && github.event.inputs.hours_max_cost_usd == '' && env.GROQ_API_KEY != '' && env.SUPABASE_URL != '' }}
+        continue-on-error: true
+        timeout-minutes: 6
+        working-directory: crawler
+        run: python -m guenstig_crawler --translate 3000
+
+      # Gerichte in Kategorien (Pizza, Pasta, Burger, ...) einordnen: erst per
+      # Stichwort, den Rest kostenlos über Groq.
+      - name: Gerichte in Kategorien einordnen
+        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && github.event.inputs.hours_max_cost_usd == '' && env.GROQ_API_KEY != '' && env.SUPABASE_URL != '' }}
+        continue-on-error: true
+        timeout-minutes: 4
+        working-directory: crawler
+        run: python -m guenstig_crawler --classify 5000
+
+      - name: Öffnungszeiten-Nachtrag (bezahlte Gemini-KI mit Kostendeckel)
+        if: ${{ github.event.inputs.hours_max_cost_usd != '' && github.event.inputs.hours_max_cost_usd != null }}
+        working-directory: crawler
+        env:
+          GEMINI_MODEL: gemini-3.1-flash-lite
+          GEMINI_PRICE_IN: "0.25"
+          GEMINI_PRICE_OUT: "1.50"
+        run: python -m guenstig_crawler --hours-backfill 20000 --workers 6 --hours-max-cost-usd ${{ github.event.inputs.hours_max_cost_usd }}

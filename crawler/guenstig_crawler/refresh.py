@@ -1,0 +1,291 @@
+"""Tägliches Auffrischen aller gespeicherten Lokale (kostenlos).
+
+Webseiten abzurufen kostet nichts, nur die KI ist knapp. Deshalb:
+1. Viele Webseiten gleichzeitig abrufen (mehrere "Abrufer", jeder höflich
+   mit Pause und robots.txt).
+2. Mit dem letzten Stand vergleichen (Fingerabdruck der Preiszeilen).
+   Unverändert: nur "geprüft am" aktualisieren, keine KI.
+3. Nur geänderte Seiten an die KI schicken, Gerichte der übrigen Seiten bleiben.
+4. Wichtiges zuerst: abgelaufene Wochen-/Mittagskarten, dann Lokale mit
+   Angeboten, dann übrige Lokale mit Gerichten; Lokale ohne Preise selten.
+"""
+from __future__ import annotations
+
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import date, datetime, timezone
+
+from .extract import ALL_DISHES_SINCE, MAX_PRICE, MIN_PRICE, OLD_LIMIT, QuotaExhausted, keep_cheapest
+from .fetch import PoliteFetcher, collect_menu_sources, has_prices, site_key
+from .osm import CHAINS
+
+DAY = 86400
+# Wie oft prüfen (Tage)
+EVERY_OFFERS = 1  # Lokale mit Mittagstisch/Angebotstagen/Wochenkarte
+EVERY_DISHES = 2  # übrige Lokale mit Gerichten
+PROMOTE_RESET_EMPTY = 40  # so viele zurückgesetzte Leere je Lauf vorziehen
+EVERY_EMPTY = 30  # Lokale, bei denen keine Preise gefunden wurden
+SLACK = 3 * 3600  # Läufe starten nicht sekundengenau
+
+
+def needs_rerun(r: dict, max_per_restaurant: int = 0) -> bool:
+    """Gespeicherte Gerichte sind eine alte Auswahl, die Karte neu auswerten."""
+    if r.get("duplicates"):
+        # Gericht doppelt gespeichert (gleiche Seite unter zwei Adressen, z. B.
+        # "/" und "/index.html"): neu auswerten, dann auch mit Portionshinweis
+        # wie "(kleine Portion)" (Fall Ratsstuben Dalmacija-Grill, 11.12.2026).
+        return True
+    return old_selection(r)
+
+
+def old_selection(r: dict) -> bool:
+    """Bis 13.12.2026 wurden nur die 10 günstigsten Hauptgerichte gespeichert.
+    Sind es "volle" 10 und liegen sie alle bis 16 €, gibt es auf der Karte
+    vermutlich weitere Gerichte bis 16 €, die damals verworfen wurden. Dasselbe
+    gilt, wenn einige unter 6 € liegen (Erstbefüllung vor der 6-€-Grenze, z. B.
+    Maya Coffee & More). Nach dem Neu-Auswerten tragen die Gerichte ein neues
+    Prüfdatum, dann nicht noch einmal."""
+    prices = r.get("regular_prices") or []
+    if len(prices) < OLD_LIMIT:
+        return False
+    oldest = r.get("oldest_checked")
+    if oldest and oldest >= ALL_DISHES_SINCE:
+        return False
+    return max(prices) <= MAX_PRICE or any(p < MIN_PRICE for p in prices)
+
+
+def interval_days(r: dict) -> int:
+    if r.get("offers"):
+        return EVERY_OFFERS
+    if r.get("dishes"):
+        return EVERY_DISHES
+    return EVERY_EMPTY
+
+
+def _age(r: dict, now: float) -> float:
+    c = r.get("checked_at")
+    if not c:
+        return 10_000 * DAY
+    return now - datetime.fromisoformat(c).timestamp()
+
+
+def due_in_order(rows: list[dict], now: float | None = None, today: date | None = None) -> list[dict]:
+    """Fällige Lokale, das Dringendste zuerst."""
+    now = now if now is not None else time.time()
+    today_s = (today or date.today()).isoformat()
+    due = []
+    promoted = 0
+    for r in rows:
+        age = _age(r, now)
+        expired = bool(r.get("valid_to")) and r["valid_to"] < today_s
+        rerun = needs_rerun(r)
+        if expired or rerun or age >= interval_days(r) * DAY - SLACK:
+            # 0 = abgelaufene Karte, 1 = alte Auswahl neu auswerten, 2 = mit Gerichten, 3 = ohne;
+            # innerhalb: am längsten überfällig zuerst
+            group = 0 if expired else (1 if rerun else (2 if r.get("dishes") else 3))
+            if group == 3 and not r.get("checked_at") and promoted < PROMOTE_RESET_EMPTY:
+                # zum Neu-Auswerten zurückgesetzt (leere_neu_pruefen), z. B. nach
+                # einer Crawler-Verbesserung: ein paar davon gleich mit drannehmen,
+                # sonst warten sie hinter tausenden Lokalen mit Gerichten
+                group, promoted = 1, promoted + 1
+            due.append((group, -age / (interval_days(r) * DAY), r))
+    due.sort(key=lambda x: (x[0], x[1]))
+    return [r for _, _, r in due]
+
+
+def selection_stats(rows: list[dict]) -> dict:
+    """Zahlen zur Umstellung "alle Gerichte 6 bis 16 €" (kostenlos, ohne KI)."""
+    with_dishes = [r for r in rows if r.get("dishes")]
+    old = [r for r in rows if old_selection(r)]
+    above = sum(sum(1 for p in r.get("regular_prices") or [] if p > MAX_PRICE) for r in rows)
+    below = sum(sum(1 for p in r.get("regular_prices") or [] if p < MIN_PRICE) for r in rows)
+    return {"lokale": len(rows), "mit_gerichten": len(with_dishes),
+            "gerichte": sum(r.get("dishes") or 0 for r in rows),
+            "alte_auswahl": len(old), "webseiten_alte_auswahl": len(group_by_site(old)),
+            "ueber_16": above, "unter_6": below}
+
+
+def is_chain_site(website: str) -> bool:
+    key = site_key(website or "")
+    return any(key.startswith(site_key(c["website"])) for c in CHAINS.values())
+
+
+def group_by_site(rows: list[dict]) -> list[list[dict]]:
+    """Filialen mit derselben Webseite nur einmal abrufen und auswerten."""
+    groups: dict[str, list[dict]] = {}
+    for r in rows:
+        groups.setdefault(site_key(r["website"]) or r["id"], []).append(r)
+    return list(groups.values())
+
+
+def merge_dishes(old: list[dict], new_by_source: dict[str, list[dict]], urls: set[str]) -> list[dict]:
+    """Gerichte unveränderter Seiten behalten, geänderte Seiten ersetzen,
+    Gerichte von Seiten, die es nicht mehr gibt, verwerfen."""
+    kept = [d for d in old if d.get("source") in urls and d.get("source") not in new_by_source]
+    for dishes in new_by_source.values():
+        kept.extend(dishes)
+    return kept
+
+
+def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
+                max_ai_calls: int = 200, max_per_restaurant: int = 0,
+                fetcher_factory=PoliteFetcher, stop_without_ai: bool = False) -> dict:
+    """stop_without_ai: Lauf beenden, sobald keine KI mehr verfügbar ist
+    (bezahlter Lauf: Guthaben/Deckel erreicht, ohne KI bringt er nichts mehr)."""
+    start = time.monotonic()
+    rows = [r for r in store.restaurants_for_refresh() if not is_chain_site(r["website"])]
+    todo = due_in_order(rows)
+    groups = group_by_site(todo)
+    print(f"Auffrischen: {len(rows)} Lokale mit Webseite, {len(todo)} fällig "
+          f"({len(groups)} Webseiten), {workers} Abrufer, höchstens {max_minutes:.0f} Minuten; "
+          f"{sum(needs_rerun(r, max_per_restaurant) for r in rows)} mit alter Auswahl "
+          f"(nur 10 Gerichte oder welche unter 6 €)",
+          file=sys.stderr)
+    stats = {"checked": 0, "unchanged": 0, "updated": 0, "ai_calls": 0, "skipped": 0, "offline": 0}
+    stop = threading.Event()
+    local = threading.local()
+    ai_left = [max_ai_calls]
+
+    def fetch(group: list[dict]):
+        if stop.is_set():
+            return group, None
+        if not hasattr(local, "fetcher"):
+            local.fetcher = fetcher_factory()
+        try:
+            return group, collect_menu_sources(group[0]["website"], local.fetcher)
+        except Exception as e:  # noqa: BLE001 – eine Webseite darf den Lauf nicht stoppen
+            print(f"  {group[0]['name']}: Abruf fehlgeschlagen {e}", file=sys.stderr)
+            return group, []
+
+    def out_of_time() -> bool:
+        return time.monotonic() - start > max_minutes * 60
+
+    pool = ThreadPoolExecutor(max_workers=workers)
+    try:
+        futures = [pool.submit(fetch, g) for g in groups]
+        for fut in as_completed(futures):
+            if out_of_time():
+                print("Zeitlimit erreicht, Rest beim nächsten Lauf", file=sys.stderr)
+                stop.set()
+                break
+            group, sources = fut.result()
+            if sources is None:
+                continue
+            if not sources:  # Webseite gerade nicht erreichbar: Gerichte behalten, später erneut
+                stats["offline"] += len(group)
+                continue
+            _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant)
+            if stop_without_ai and ai_left[0] <= 0:
+                print("Keine KI mehr verfügbar, bezahlter Lauf endet", file=sys.stderr)
+                stop.set()
+                break
+    finally:
+        stop.set()
+        pool.shutdown(wait=True, cancel_futures=True)
+    minutes = (time.monotonic() - start) / 60
+    print(f"Fertig in {minutes:.0f} Min.: {stats['checked']} Lokale geprüft, davon "
+          f"{stats['unchanged']} unverändert und {stats['updated']} neu ausgewertet "
+          f"({stats['ai_calls']} KI-Aufrufe); {stats['skipped']} geändert, aber KI-Kontingent leer; "
+          f"{stats['offline']} Webseiten nicht erreichbar", file=sys.stderr)
+    return stats
+
+
+def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant) -> None:
+    first = group[0]
+    old_prints = first.get("fingerprint") or {}
+    prints = {s.url: s.price_fingerprint for s in sources}
+    if needs_rerun(first, max_per_restaurant):
+        changed = list(sources)  # alte Auswahl mit Gerichten unter 6 €: alles neu auswerten
+    else:
+        changed = [s for s in sources if not s.same_as(old_prints.get(s.url))]
+    if not changed:
+        for r in group:
+            _save(store, r, prints, None, stats)
+            stats["unchanged"] += 1
+        return
+    worth_ai = [s for s in changed if s.kind == "pdf" or has_prices(s.text)]
+    if worth_ai and ai_left[0] <= 0:
+        stats["skipped"] += len(group)
+        return
+    new_by_source: dict[str, list[dict]] = {}
+    calls = 0
+    try:
+        for s in worth_ai:
+            found = extractor.extract(s)
+            calls += 1
+            for d in found:
+                d["source"] = s.url
+            new_by_source[s.url] = found
+    except QuotaExhausted as e:
+        if ai_left[0] > 0:
+            print(f"KI-Kontingent aufgebraucht ({e}); prüfe weiter ohne KI", file=sys.stderr)
+        ai_left[0] = 0
+        stats["skipped"] += len(group)
+        return
+    except Exception as e:  # noqa: BLE001
+        print(f"  {first['name']}: KI-Fehler {e}", file=sys.stderr)
+        return
+    finally:
+        stats["ai_calls"] += calls
+        ai_left[0] -= calls
+    for s in changed:  # geänderte Seite ohne Preise: deren alte Gerichte fallen weg
+        new_by_source.setdefault(s.url, [])
+    old = store.dishes_of(first["id"]) if first.get("dishes") else []
+    dishes = keep_cheapest(merge_dishes(old, new_by_source, set(prints)), max_per_restaurant)
+    if old and not dishes and not calls:
+        # Preise verschwunden, ohne dass die KI gefragt wurde (z. B. Fehlerseite):
+        # lieber nichts löschen und beim nächsten Lauf erneut prüfen
+        stats["skipped"] += len(group)
+        return
+    print(f"  {first['name']}: geändert, {len(dishes)} Gerichte", file=sys.stderr)
+    for r in group:
+        _save(store, r, prints, [dict(d) for d in dishes], stats)
+        stats["updated"] += 1
+
+
+def _save(store, r, prints, dishes, stats) -> None:
+    row = {k: r.get(k) for k in ("id", "name", "lat", "lng", "address", "phone", "website")}
+    row["hours"] = r.get("hours") or {}
+    try:
+        store.save_restaurant(row, prints, dishes)
+        stats["checked"] += 1
+    except Exception as e:  # noqa: BLE001
+        print(f"    Speichern {r['name']} fehlgeschlagen: {e}", file=sys.stderr)
+
+
+def reread_by_name(store, extractor, text: str, max_per_restaurant: int = 10,
+                   fetcher_factory=PoliteFetcher) -> dict:
+    """Lokale, deren Name den Text enthält, sofort komplett neu auswerten
+    (alle Seiten an die KI, alte Gerichte werden ersetzt). Für einzelne
+    gemeldete Fehler, z. B. ein erfundener Preis, der sonst stehen bliebe,
+    solange sich die Webseite nicht ändert (Fall Stadl Kart-Palast, 14.12.2026)."""
+    needle = " ".join(text.lower().split())
+    def name(r):
+        return " ".join(str(r.get("name") or "").lower().split())
+    every = store.restaurants_for_refresh()
+    # genau gleicher Name zuerst ("Stadl" soll nicht auch "Pschorrstadl" treffen)
+    rows = [r for r in every if needle and name(r) == needle] or \
+        [r for r in every if needle and needle in name(r)]
+    stats = {"checked": 0, "unchanged": 0, "updated": 0, "ai_calls": 0, "skipped": 0, "offline": 0}
+    if len(rows) > 10:
+        print(f"{len(rows)} Lokale passen zu '{text}', bitte genauer angeben", file=sys.stderr)
+        return stats
+    fetcher = fetcher_factory()
+    for group in group_by_site(rows):
+        print(f"Neu einlesen: {', '.join(r['name'] for r in group)} ({group[0]['website']})", file=sys.stderr)
+        sources = collect_menu_sources(group[0]["website"], fetcher)
+        if not sources:
+            print("  Webseite nicht erreichbar, nichts geändert", file=sys.stderr)
+            stats["offline"] += len(group)
+            continue
+        for r in group:
+            r["fingerprint"] = {}  # alles gilt als geändert
+            r["dishes"] = 0  # alte Gerichte nicht übernehmen
+        _handle(group, sources, store, extractor, stats, [len(sources) + 1], max_per_restaurant)
+        for d in sorted(store.dishes_of(group[0]["id"]), key=lambda d: d["price"]):
+            extra = {k: v for k, v in d.items() if k not in ("name", "price", "name_en", "special_en") and v}
+            print(f"     {d['price']:6.2f} €  {d['name']}  {extra}", file=sys.stderr)
+    print(f"{len(rows)} Lokale neu eingelesen: {stats}", file=sys.stderr)
+    return stats

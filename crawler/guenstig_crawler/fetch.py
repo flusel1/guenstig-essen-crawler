@@ -1,0 +1,256 @@
+"""Speisekarten von Restaurant-Webseiten holen.
+
+Höflich crawlen: robots.txt beachten, offener User-Agent, Pause zwischen
+Anfragen, nur wenige Seiten pro Restaurant.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+import sys
+import time
+import urllib.robotparser
+from dataclasses import dataclass
+from urllib.parse import urljoin, urlparse
+
+import requests
+from bs4 import BeautifulSoup
+
+from .osm import USER_AGENT
+
+MENU_KEYWORDS = (
+    "speisekarte", "karte", "menu", "menü", "mittag", "lunch", "wochenkarte",
+    "tageskarte", "angebot", "aktion", "essen", "food", "gerichte",
+)
+MAX_PAGES_PER_SITE = 4
+# Speisekarten-PDFs, die erst auf einer Unterseite verlinkt sind
+# (z. B. /speisekarte/ ohne Preise, nur Links "Speisekarte.pdf", "Mittagsmenü.pdf")
+MAX_SUBPAGE_PDFS = 2
+NO_FOOD_PDF_WORDS = ("wein", "getränk", "getraenk", "drink", "allergen", "zusatzstoff", "impressum", "agb")
+MAX_BYTES = 8_000_000
+DELAY_SECONDS = 1.5
+
+
+# 9,50 | 9,5 € | 12 € | 9.50 EUR | € 9 | 12,-
+PRICE_RE = re.compile(r"\d{1,3},\d{2}|\d{1,3}(?:[.,]\d{1,2})?\s*(?:€|EUR\b|Euro\b)|€\s*\d|\d{1,3},-")
+
+
+def has_prices(text: str) -> bool:
+    """Steht auf der Seite überhaupt etwas, das nach Preisen aussieht?"""
+    return len(PRICE_RE.findall(text)) >= 3
+
+
+def price_lines(text: str) -> list[str]:
+    """Nur die Zeilen mit Preisen, Leerraum vereinheitlicht. Daran erkennt der
+    Crawler, ob sich die Speisekarte geändert hat. Datum, Cookie-Hinweise,
+    Besucherzähler usw. ändern sich ständig, lösen so aber keinen KI-Aufruf aus."""
+    return [" ".join(line.split()) for line in text.splitlines() if PRICE_RE.search(line)]
+
+
+TRIM_FROM_CHARS = 6_000  # kürzere Seiten bleiben ganz
+TRIM_CONTEXT = 4  # Zeilen vor/nach einer Preiszeile (Gerichtname, Beschreibung)
+TRIM_HEAD = 20  # Seitenanfang immer behalten (z. B. "Wochenkarte KW 50")
+
+
+def trim_to_prices(text: str) -> str:
+    """Lange Seiten auf den Teil mit Preisen kürzen, damit weniger an die KI
+    geht (spart Kontingent) und nichts Wichtiges hinten abgeschnitten wird."""
+    if len(text) <= TRIM_FROM_CHARS:
+        return text
+    lines = text.splitlines()
+    keep = set(range(min(TRIM_HEAD, len(lines))))
+    for i, line in enumerate(lines):
+        if PRICE_RE.search(line):
+            keep.update(range(max(0, i - TRIM_CONTEXT), min(len(lines), i + TRIM_CONTEXT + 1)))
+    if len(keep) <= TRIM_HEAD:
+        return text  # keine Preise erkannt: lieber alles schicken
+    return "\n".join(lines[i] for i in sorted(keep))
+
+
+@dataclass
+class MenuSource:
+    url: str
+    kind: str  # "html" oder "pdf"
+    text: str = ""  # bei HTML: sichtbarer Text
+    data: bytes = b""  # bei PDF: Rohdaten
+    html: str = ""  # bei HTML: Quelltext (nur Startseite, für Öffnungszeiten)
+
+    @property
+    def fingerprint(self) -> str:
+        """Alter Fingerabdruck über den ganzen Text (bis Dezember 2026)."""
+        payload = self.data if self.kind == "pdf" else self.text.encode()
+        return hashlib.sha256(payload).hexdigest()
+
+    @property
+    def price_fingerprint(self) -> str:
+        """Fingerabdruck nur über die Preiszeilen, beginnt mit "p:"."""
+        if self.kind == "pdf":
+            return "p:" + hashlib.sha256(self.data).hexdigest()
+        return "p:" + hashlib.sha256("\n".join(price_lines(self.text)).encode()).hexdigest()
+
+    def same_as(self, old: str | None) -> bool:
+        """Unverändert gegenüber dem gespeicherten Fingerabdruck (alt oder neu)?"""
+        if not old:
+            return False
+        return old == (self.price_fingerprint if old.startswith("p:") else self.fingerprint)
+
+
+class PoliteFetcher:
+    def __init__(self, session: requests.Session | None = None):
+        self.session = session or requests.Session()
+        self.session.headers["User-Agent"] = USER_AGENT
+        self._robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
+        self._last = 0.0
+
+    def allowed(self, url: str) -> bool:
+        p = urlparse(url)
+        base = f"{p.scheme}://{p.netloc}"
+        if base not in self._robots:
+            rp = urllib.robotparser.RobotFileParser()
+            try:
+                r = self.session.get(base + "/robots.txt", timeout=15)
+                rp.parse(r.text.splitlines() if r.status_code == 200 else [])
+            except Exception:  # noqa: BLE001 – kaputte Adressen, SSL usw.
+                rp.parse([])
+            self._robots[base] = rp
+        rp = self._robots[base]
+        return rp.can_fetch(USER_AGENT, url) if rp else True
+
+    def get(self, url: str) -> requests.Response | None:
+        if not self.allowed(url):
+            return None
+        wait = DELAY_SECONDS - (time.monotonic() - self._last)
+        if wait > 0:
+            time.sleep(wait)
+        self._last = time.monotonic()
+        try:
+            r = self.session.get(url, timeout=25)
+        except Exception:  # noqa: BLE001 – kaputte Links dürfen den Lauf nicht stoppen
+            return None
+        if r.status_code != 200 or len(r.content) > MAX_BYTES:
+            return None
+        return r
+
+
+def site_key(website: str) -> str:
+    """Webseite vereinheitlichen, damit Filialen mit gleicher Seite erkannt werden."""
+    w = website.strip().split()[0].lower() if website.strip() else ""
+    for prefix in ("https://", "http://", "www."):
+        if w.startswith(prefix):
+            w = w[len(prefix):]
+    return w.rstrip("/")
+
+
+def visible_text(html: str) -> str:
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style", "noscript", "svg", "header", "footer", "nav"]):
+        tag.decompose()
+    lines = (line.strip() for line in soup.get_text("\n").splitlines())
+    return "\n".join(line for line in lines if line)
+
+
+def find_menu_links(html: str, base_url: str) -> list[str]:
+    """Links, die nach Speisekarte aussehen, die wahrscheinlichsten zuerst."""
+    soup = BeautifulSoup(html, "html.parser")
+    host = urlparse(base_url).netloc
+    scored: dict[str, int] = {}
+    for a in soup.find_all("a", href=True):
+        url = urljoin(base_url, a["href"]).split("#")[0]
+        if urlparse(url).scheme not in ("http", "https"):
+            continue
+        is_pdf = url.lower().endswith(".pdf")
+        if urlparse(url).netloc != host and not is_pdf:
+            continue
+        label = (a.get_text(" ") + " " + url).lower()
+        score = sum(2 if k in ("speisekarte", "mittag", "wochenkarte", "menu") else 1
+                    for k in MENU_KEYWORDS if k in label)
+        if score:
+            scored[url] = max(scored.get(url, 0), score + (1 if is_pdf else 0))
+    return sorted(scored, key=lambda u: -scored[u])
+
+
+FOOD_PDF_WORDS = ("speise", "essen", "food", "mittag", "lunch", "menu", "menü")
+
+
+def is_drinks_pdf(url: str) -> bool:
+    """Wein-/Getränkekarte, Allergenliste usw. als PDF (am Dateinamen erkannt).
+    Daraus hat die KI schon Gerichte erfunden: Bei Stadl Kart-Palast wurde aus
+    Cocktails für 7,90 € eine "Classic-Pizzen 7,90 €" (14.12.2026)."""
+    from urllib.parse import unquote
+    name = unquote(url).lower().split("#")[0].split("?")[0].rsplit("/", 1)[-1]
+    if not name.endswith(".pdf"):
+        return False
+    return any(w in name for w in NO_FOOD_PDF_WORDS) and not any(w in name for w in FOOD_PDF_WORDS)
+
+
+def collect_menu_sources(website: str, fetcher: PoliteFetcher) -> list[MenuSource]:
+    website = website.strip().split()[0] if website.strip() else ""
+    if not website:
+        return []
+    if not website.startswith("http"):
+        website = "https://" + website
+    home = fetcher.get(website)
+    if home is None:
+        return []
+    sources: list[MenuSource] = []
+    if "pdf" in home.headers.get("Content-Type", ""):
+        return [MenuSource(website, "pdf", data=home.content)]
+    home_html, home_text = _with_browser_if_needed(home.url, home.text)
+    sources.append(MenuSource(website, "html", text=home_text, html=home_html))
+    pdf_budget = MAX_SUBPAGE_PDFS
+    links = [link for link in find_menu_links(home_html, home.url) if not is_drinks_pdf(link)]
+    for link in links[: MAX_PAGES_PER_SITE - 1]:
+        r = fetcher.get(link)
+        if r is None:
+            continue
+        if "pdf" in r.headers.get("Content-Type", "") or link.lower().endswith(".pdf"):
+            sources.append(MenuSource(link, "pdf", data=r.content))
+        else:
+            page_html, text = _with_browser_if_needed(link, r.text)
+            if any(s.kind == "html" and s.text == text for s in sources):
+                continue  # dieselbe Seite unter anderer Adresse (z. B. /index.html)
+            sources.append(MenuSource(link, "html", text=text))
+            if not has_prices(text) and pdf_budget > 0:
+                pdf_budget -= _add_subpage_pdfs(page_html, getattr(r, "url", link) or link,
+                                                sources, fetcher, pdf_budget)
+    return sources
+
+
+def _add_subpage_pdfs(html: str, base_url: str, sources: list[MenuSource], fetcher, budget: int) -> int:
+    """Hat eine Speisekarten-Unterseite selbst keine Preise, stehen die Gerichte
+    oft in verlinkten PDFs. Die passendsten davon (keine Wein-/Getränkekarte)
+    zusätzlich holen. Gibt die Zahl der geholten PDFs zurück."""
+    have = {s.url for s in sources}
+    added = 0
+    for pdf in find_menu_links(html, base_url):
+        if added >= budget:
+            break
+        name = pdf.lower().rsplit("/", 1)[-1]
+        if not name.endswith(".pdf") or pdf in have or is_drinks_pdf(pdf) \
+                or any(w in name for w in NO_FOOD_PDF_WORDS):
+            continue
+        r = fetcher.get(pdf)
+        if r is None:
+            continue
+        sources.append(MenuSource(pdf, "pdf", data=r.content))
+        have.add(pdf)
+        added += 1
+    return added
+
+
+def _with_browser_if_needed(url: str, html: str) -> tuple[str, str]:
+    """(HTML, sichtbarer Text). Lädt eine Seite ihren Inhalt per JavaScript
+    (Bestellshops), wird sie stattdessen im Browser geöffnet."""
+    from .render import needs_browser, render
+
+    text = visible_text(html)
+    if not needs_browser(html, text):
+        return html, text
+    rendered = render(url)
+    if not rendered:
+        return html, text
+    rendered_text = visible_text(rendered)
+    if len(rendered_text) <= len(text):
+        return html, text
+    print(f"    per Browser geladen: {url} ({len(text)} -> {len(rendered_text)} Zeichen)", file=sys.stderr)
+    return rendered, rendered_text

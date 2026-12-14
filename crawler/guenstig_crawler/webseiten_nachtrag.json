@@ -1,0 +1,33 @@
+[
+  {
+    "id": "osm-node-4853772525",
+    "name": "Ariana Pizza Haus",
+    "lat": 48.19584,
+    "lng": 11.37337,
+    "address": "Bahnhofstraße 2, 82194 Gröbenzell",
+    "phone": "+49 8142 4609820",
+    "website": "https://ariana-pizzahaus.de/"
+  },
+  {
+    "id": "osm-manuell-pizza-atlantis-groebenzell",
+    "name": "ATLANTIS Pizza & Burger",
+    "lat": 48.19393,
+    "lng": 11.36684,
+    "address": "Augsburger Straße 31, 82194 Gröbenzell",
+    "phone": "+49 8142 5807877",
+    "website": "https://pizza-atlantis.de/",
+    "hinweis": "Fehlt in OpenStreetMap ganz; id beginnt mit osm-, damit die App Foto/Route wie bei echten Lokalen zeigt"
+  },
+  {
+    "id": "osm-manuell-vinzenzmurr-groebenzell",
+    "name": "Vinzenzmurr",
+    "kette": "vinzenzmurr",
+    "lat": 48.19316,
+    "lng": 11.37236,
+    "address": "Kirchenstraße 21, 82194 Gröbenzell",
+    "phone": "+49 8142 570712",
+    "website": "https://vinzenzmurr.de/",
+    "opening_hours": "Mo-Fr 07:30-18:00; Sa 07:30-13:00",
+    "hinweis": "Fehlt in OpenStreetMap; bekommt die zentrale Vinzenzmurr-Wochenkarte (run_chains)"
+  }
+]
