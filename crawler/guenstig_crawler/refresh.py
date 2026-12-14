@@ -259,7 +259,7 @@ def _save(store, r, prints, dishes, stats) -> None:
         print(f"    Speichern {r['name']} fehlgeschlagen: {e}", file=sys.stderr)
 
 
-def reread_by_name(store, extractor, text: str, max_per_restaurant: int = 10,
+def reread_by_name(store, extractor, text: str, max_per_restaurant: int = 0,
                    fetcher_factory=PoliteFetcher) -> dict:
     """Lokale, deren Name den Text enthält, sofort komplett neu auswerten
     (alle Seiten an die KI, alte Gerichte werden ersetzt). Für einzelne

@@ -293,3 +293,23 @@ def test_paid_rerun_only_touches_old_selection():
     ex = FakeExtractor()
     stats = run(store, ex, {"https://alt.de": MENU, "https://faellig.de": MENU}, only_rerun=True)
     assert ex.calls == 1 and stats["updated"] == 1
+
+
+def test_reread_by_name_keeps_all_dishes_6_to_16():
+    """Neu einlesen speichert alle Gerichte von 6 bis 16 €, nicht nur 10 (Fall Ming House, 14.12.2026)."""
+    import guenstig_crawler.refresh as mod
+
+    class Many(FakeExtractor):
+        def extract(self, source):
+            self.calls += 1
+            return [{"name": f"Gericht {i}", "price": 6.5 + i * 0.5, "category": "Hauptgericht"}
+                    for i in range(15)]
+
+    store = FakeStore([row("Ming House", "https://ming.de", {})])
+    orig = mod.collect_menu_sources
+    mod.collect_menu_sources = lambda website, fetcher: [MenuSource(website, "html", text=MENU)]
+    try:
+        rf.reread_by_name(store, Many(), "ming house", fetcher_factory=object)
+    finally:
+        mod.collect_menu_sources = orig
+    assert len(store.saved[0][2]) == 15
