@@ -68,7 +68,7 @@ def run_translate(store, limit: int, groq: GroqExtractor | None = None) -> int:
         try:
             found = translate(texts[i:i + BATCH], groq)
         except QuotaExhausted as e:
-            print(f"Groq-Kontingent aufgebraucht, Rest beim nächsten Lauf: {e}", file=sys.stderr)
+            print(f"KI-Kontingent aufgebraucht, Rest beim nächsten Lauf: {e}", file=sys.stderr)
             break
         for de, en in found.items():
             if de in names:

@@ -280,3 +280,16 @@ def test_reread_by_name_replaces_all_dishes_even_if_unchanged():
         mod.collect_menu_sources = orig
     assert ex.calls == 1 and stats["updated"] == 1
     assert [(i, [d["name"] for d in ds]) for i, _, ds in store.saved] == [("Stadl", ["Neues Schnitzel"])]
+
+
+def test_paid_rerun_only_touches_old_selection():
+    """Bezahlter Nachlese-Lauf: nur Lokale mit alter 10er-Auswahl, sonst nichts."""
+    ten = [6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0, 11.0, 12.5]
+    old = row("alt", "https://alt.de", {}, dishes=10)
+    old["regular_prices"], old["oldest_checked"] = ten, "2026-12-12"
+    other = row("faellig", "https://faellig.de", {}, dishes=5)
+    other["checked_at"] = None
+    store = FakeStore([old, other])
+    ex = FakeExtractor()
+    stats = run(store, ex, {"https://alt.de": MENU, "https://faellig.de": MENU}, only_rerun=True)
+    assert ex.calls == 1 and stats["updated"] == 1

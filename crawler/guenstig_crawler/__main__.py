@@ -589,6 +589,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="Nachtrag mit bezahlter Gemini-KI und diesem Kostendeckel (0 = kostenlos über Groq)")
     ap.add_argument("--translate", type=int, default=0,
                     help="bis zu N Gerichtnamen/Angebote ins Englische übersetzen (kostenlos über Groq)")
+    ap.add_argument("--translate-max-cost-usd", type=float, default=0,
+                    help="Übersetzen mit bezahlter Gemini-KI statt Groq, mit diesem Kostendeckel (US-Dollar)")
     ap.add_argument("--classify", type=int, default=0,
                     help="bis zu N Gerichtnamen in Kategorien einordnen (Stichwörter, sonst kostenlos Groq)")
     ap.add_argument("--classify-max-cost-usd", type=float, default=0,
@@ -601,6 +603,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="Alle Lokale ohne Gerichte bald neu abrufen, Fingerabdruck behalten (KI nur bei neuen Preisen)")
     ap.add_argument("--paid-usd", type=float, default=0,
                     help="Auffrischen mit bezahlter Gemini-KI bis zu diesem Kostendeckel (US-Dollar)")
+    ap.add_argument("--only-rerun", action="store_true",
+                    help="beim Auffrischen nur Lokale mit alter 10er-Auswahl neu auswerten")
     ap.add_argument("--refresh-minutes", type=float, default=30, help="Zeitlimit fürs Auffrischen")
     ap.add_argument("--refresh-ai-calls", type=int, default=200, help="höchstens so viele KI-Aufrufe beim Auffrischen")
     ap.add_argument("--test-url", default="", help="nur diese Webseite auswerten und Ergebnis zeigen")
@@ -621,6 +625,12 @@ def main(argv: list[str] | None = None) -> int:
         from .refresh import selection_stats
         stats = selection_stats(SupabaseStore().restaurants_for_refresh())
         print(f"Statistik: {stats}", file=sys.stderr)
+        try:
+            missing = SupabaseStore().texts_without_english(10_000_000)
+            print(f"Ohne Englisch: {len(missing['names'])} Gerichtnamen, "
+                  f"{len(missing['specials'])} Angebote", file=sys.stderr)
+        except RuntimeError as e:
+            print(f"Englisch nicht prüfbar: {e}", file=sys.stderr)
         return 0
     if args.suche_name:
         store = SupabaseStore()
@@ -673,6 +683,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.translate:
         from .translate import run_translate
+        if args.translate_max_cost_usd > 0:
+            from .kategorie import GeminiChat
+            ai = GeminiChat(args.translate_max_cost_usd)
+            run_translate(SupabaseStore(), args.translate, ai)
+            print(f"Übersetzen: Kosten ca. {ai.cost_usd:.2f} $", file=sys.stderr)
+            return 0
         return run_translate(SupabaseStore(), args.translate)
     if args.classify:
         from .kategorie import GeminiChat, run_classify
@@ -698,11 +714,13 @@ def main(argv: list[str] | None = None) -> int:
             from .extract import GeminiExtractor
             extractor = CostCapped(GeminiExtractor(), args.paid_usd)
             print(f"Bezahlte Gemini-KI, Kostendeckel {args.paid_usd:.2f} $", file=sys.stderr)
-            n = run_nachtrag(SupabaseStore(), PoliteFetcher(), extractor, args.max_per_restaurant)
-            print(f"Webseiten-Nachtrag: {n} Lokale neu", file=sys.stderr)
+            if not args.only_rerun:
+                n = run_nachtrag(SupabaseStore(), PoliteFetcher(), extractor, args.max_per_restaurant)
+                print(f"Webseiten-Nachtrag: {n} Lokale neu", file=sys.stderr)
         run_refresh(SupabaseStore(), extractor, workers=args.workers,
                     max_minutes=args.refresh_minutes, max_ai_calls=args.refresh_ai_calls,
-                    max_per_restaurant=args.max_per_restaurant, stop_without_ai=bool(args.paid_usd))
+                    max_per_restaurant=args.max_per_restaurant, stop_without_ai=bool(args.paid_usd),
+                    only_rerun=args.only_rerun)
         if args.paid_usd:
             print(f"Kosten ca. {extractor.cost_usd:.2f} $", file=sys.stderr)
         return 0

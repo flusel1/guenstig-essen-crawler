@@ -131,12 +131,16 @@ def merge_dishes(old: list[dict], new_by_source: dict[str, list[dict]], urls: se
 
 def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
                 max_ai_calls: int = 200, max_per_restaurant: int = 0,
-                fetcher_factory=PoliteFetcher, stop_without_ai: bool = False) -> dict:
+                fetcher_factory=PoliteFetcher, stop_without_ai: bool = False,
+                only_rerun: bool = False) -> dict:
     """stop_without_ai: Lauf beenden, sobald keine KI mehr verfügbar ist
-    (bezahlter Lauf: Guthaben/Deckel erreicht, ohne KI bringt er nichts mehr)."""
+    (bezahlter Lauf: Guthaben/Deckel erreicht, ohne KI bringt er nichts mehr).
+    only_rerun: nur Lokale mit alter Auswahl neu auswerten (bezahlter Nachlese-Lauf)."""
     start = time.monotonic()
     rows = [r for r in store.restaurants_for_refresh() if not is_chain_site(r["website"])]
     todo = due_in_order(rows)
+    if only_rerun:
+        todo = [r for r in todo if needs_rerun(r, max_per_restaurant)]
     groups = group_by_site(todo)
     print(f"Auffrischen: {len(rows)} Lokale mit Webseite, {len(todo)} fällig "
           f"({len(groups)} Webseiten), {workers} Abrufer, höchstens {max_minutes:.0f} Minuten; "
