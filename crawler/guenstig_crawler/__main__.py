@@ -662,8 +662,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.pruef_ort:
         from .pruef_ort import report
-        lat, lng = (float(x) for x in args.pruef_ort.split(","))
-        report(lat, lng, 1500, SupabaseStore())
+        parts = [float(x) for x in args.pruef_ort.split(",")]
+        lat, lng = parts[0], parts[1]
+        radius = int(parts[2]) if len(parts) > 2 else 1500
+        store = SupabaseStore()
+        report(lat, lng, radius, store)
+        from .pruef_ort import db_report
+        db_report(lat, lng, radius, store)
         return 0
     if args.test_url:
         fetcher, extractor = PoliteFetcher(), build_extractor()

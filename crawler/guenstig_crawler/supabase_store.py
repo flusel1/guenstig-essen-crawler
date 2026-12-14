@@ -303,6 +303,20 @@ class SupabaseStore:
                 result.setdefault(row["restaurant_id"], []).append(row["price"])
         return result
 
+    def restaurants_in_box(self, lat: float, lng: float, radius_m: int) -> list[dict]:
+        """Alle gespeicherten Lokale im Quadrat um den Punkt (mit oder ohne Gerichte)."""
+        d = radius_m / 111320.0
+        e = d / math.cos(math.radians(lat))
+        return self._all("restaurants", {
+            "select": "id,name,lat,lng,website,hours,checked_at",
+            "and": f"(lat.gte.{lat - d},lat.lte.{lat + d},lng.gte.{lng - e},lng.lte.{lng + e})"})
+
+    def nearby(self, lat: float, lng: float, radius_m: int) -> list[dict]:
+        """Genau das, was die App von der Datenbank bekommt."""
+        r = self.session.post(f"{self.url}/rpc/nearby",
+                              json={"p_lat": lat, "p_lng": lng, "p_radius_m": radius_m}, timeout=60)
+        return self._check(r).json()
+
     def regions(self) -> list[dict]:
         r = self.session.get(f"{self.url}/regions", params={"select": "name,lat,lng,radius_km"}, timeout=30)
         return self._check(r).json()
