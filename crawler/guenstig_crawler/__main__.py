@@ -624,9 +624,18 @@ def main(argv: list[str] | None = None) -> int:
                     help="Lokale mit diesem Namen in Supabase zeigen, samt Gerichten (kostenlos, ohne KI)")
     ap.add_argument("--neu-einlesen", default="",
                     help="Lokale mit diesem Namen sofort komplett neu auswerten (kostenlos über Groq/Gemini-Gratis)")
+    ap.add_argument("--overture", default="",
+                    help="'alle', Regionsname oder 'lat,lng,meter': fehlende Lokale aus Overture Maps "
+                         "ungeprüft eintragen (kostenlos, ohne KI)")
+    ap.add_argument("--overture-nur-zeigen", action="store_true",
+                    help="mit --overture: nur anzeigen, nichts eintragen")
     ap.add_argument("--statistik", action="store_true",
                     help="Zahlen zu gespeicherten Lokalen/Gerichten zeigen (kostenlos, ohne KI)")
     args = ap.parse_args(argv)
+    if args.overture:
+        from .overture import import_overture
+        import_overture(SupabaseStore(), args.overture, dry_run=args.overture_nur_zeigen)
+        return 0
     if args.neu_einlesen:
         from .refresh import reread_by_name
         store, extractor = SupabaseStore(), build_extractor()
