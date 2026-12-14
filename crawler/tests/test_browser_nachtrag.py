@@ -69,6 +69,16 @@ def test_run_nachtrag_only_new_entries(monkeypatch):
     assert r["id"] == "osm-node-1" and r["website"] == "https://ariana.example/" and dishes == [dish]
 
 
+def test_nachtrag_by_name_finds_new_entry():
+    """Neu einlesen findet ein nachgetragenes Lokal, das noch nicht in der DB ist (FLORI Eichenau)."""
+    entries = {"osm-manuell-flori-eichenau": {"name": "FLORI", "website": "https://www.flori-eichenau.de/"},
+               "osm-node-1": {"name": "Ariana Pizza Haus", "website": "https://ariana.example/"}}
+    assert list(main_mod.nachtrag_by_name("Flori", entries)) == ["osm-manuell-flori-eichenau"]
+    assert main_mod.nachtrag_by_name("", entries) == {}
+    from guenstig_crawler.osm import load_nachtrag
+    assert "osm-manuell-flori-eichenau" in main_mod.nachtrag_by_name("flori", load_nachtrag())  # echte Datei
+
+
 def test_recheck_empty_can_keep_fingerprint(monkeypatch):
     from guenstig_crawler.supabase_store import SupabaseStore
 

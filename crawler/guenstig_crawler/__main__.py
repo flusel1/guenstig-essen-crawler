@@ -210,6 +210,16 @@ def import_json(store: SupabaseStore, path: Path, max_per_restaurant: int) -> in
     return count
 
 
+def nachtrag_by_name(text: str, entries: dict | None = None) -> dict:
+    """Einträge aus webseiten_nachtrag.json, deren Name den Text enthält. So kann
+    "neu einlesen" ein frisch nachgetragenes Lokal sofort holen, statt bis zum
+    nächsten täglichen Lauf zu warten (Fall FLORI Eichenau, 14.12.2026)."""
+    entries = EXTRA_WEBSITES if entries is None else entries
+    needle = " ".join(text.lower().split())
+    return {rid: e for rid, e in entries.items()
+            if needle and needle in " ".join(str(e.get("name", "")).lower().split())}
+
+
 def run_nachtrag(store: SupabaseStore, fetcher: PoliteFetcher, extractor,
                  max_per_restaurant: int, entries: dict | None = None) -> int:
     """Lokale aus webseiten_nachtrag.json, die noch nie ausgewertet wurden,
@@ -619,7 +629,11 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.neu_einlesen:
         from .refresh import reread_by_name
-        reread_by_name(SupabaseStore(), build_extractor(), args.neu_einlesen)
+        store, extractor = SupabaseStore(), build_extractor()
+        if run_nachtrag(store, PoliteFetcher(), extractor, args.max_per_restaurant,
+                        entries=nachtrag_by_name(args.neu_einlesen)):
+            return 0  # neuer Nachtrag eben eingelesen, nicht doppelt auswerten
+        reread_by_name(store, extractor, args.neu_einlesen)
         return 0
     if args.statistik:
         from .refresh import selection_stats
