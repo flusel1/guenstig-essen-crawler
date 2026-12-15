@@ -21,7 +21,10 @@ def test_clean_hours_chalet():
 
 def test_verdacht_auf_alten_fehler():
     assert looks_like_12h_misread({"2": [["05:00", "09:00"]]})          # Chalet
-    assert looks_like_12h_misread({"2": [["11:30", "02:00"]]})          # Troja
+    assert looks_like_12h_misread({"2": [["11:30", "02:00"], ["05:00", "10:00"]]})  # Troja
+    assert looks_like_12h_misread({"1": [["08:00", "06:00"]]})          # Café 8 AM–6 PM
+    assert not looks_like_12h_misread({"5": [["12:00", "01:00"]]})      # Bistro bis 1 Uhr
+    assert not looks_like_12h_misread({"6": [["00:00", "00:00"]]})
     assert looks_like_12h_misread({"2": [["11:00", "11:00"]]})          # Istanbul
     assert not looks_like_12h_misread({"2": [["11:30", "14:30"], ["17:30", "22:00"]]})
     assert not looks_like_12h_misread({"5": [["18:00", "02:00"]]})      # Bar bis 2 Uhr
