@@ -21,7 +21,7 @@ on:
         description: "Nur diese Webseite testweise auswerten (nichts speichern)"
         default: ""
       pruef_ort:
-        description: "Ort prüfen (kostenlos): 'Breite,Länge', z. B. 48.179,11.406 – zeigt Lokale dort und ihren Stand; optional Umkreis in m als 3. Wert, z. B. 49.385,8.37,5000"
+        description: "Ort prüfen (kostenlos): 'Breite,Länge', z. B. 48.179,11.406 – zeigt Lokale dort und ihren Stand; optional Umkreis in m als 3. Wert, z. B. 49.385,8.37,5000; 'kandidaten' = gefundene Webseiten Lokalen zuordnen"
         default: ""
       suche_name:
         description: "Lokal nach Namen suchen (kostenlos): zeigt Webseite und gespeicherte Gerichte"
