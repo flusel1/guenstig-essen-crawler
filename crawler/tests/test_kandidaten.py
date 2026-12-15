@@ -114,3 +114,24 @@ def test_run_ohne_passendes_lokal_und_ausserhalb(monkeypatch):
 def test_echte_kandidatenliste_lesbar():
     urls = k.load_kandidaten()
     assert len(urls) > 50 and all(u.startswith("https://") and u.endswith("/") for u in urls)
+
+
+def test_osm_kreis_wird_wiederverwendet_und_stoerung_entscheidet_nichts(monkeypatch):
+    monkeypatch.setattr("guenstig_crawler.osm.EXTRA_WEBSITES", {})
+    calls = []
+
+    def osm(lat, lng, r):
+        calls.append(r)
+        raise RuntimeError("weg")
+    pages = {"https://a.eatbu.com/": PULA, "https://b.eatbu.com/": PULA.replace("Pula", "Pulb")}
+    out = io.StringIO()
+    res = k.run(Store([]), Fetcher(pages), urls=list(pages), osm_fetch=osm, out=out)
+    assert res == [] and "nicht entschieden" in out.getvalue() and "kein passendes" not in out.getvalue()
+    ok = []
+    res = k.run(Store([]), Fetcher(pages), urls=list(pages),
+                osm_fetch=lambda *a: ok.append(1) or [], out=io.StringIO())
+    assert len(ok) == 1  # zweite Seite liegt im selben Kreis
+
+
+def test_allerweltswort_kebab_reicht_nicht():
+    assert not k.similar("Moosfelder Döner Kebab-Grill", "Döner & Kebab")

@@ -21,7 +21,7 @@ from .overture import distance_m, site, tokens
 
 KANDIDATEN_PATH = Path(__file__).with_name("webseiten_kandidaten.txt")
 NEAR_M = 150      # so nah muss das Lokal in der Karte liegen
-SAME_SPOT_M = 25  # so nah = gleiches Haus, dann reicht auch ein ganz anderer Name nicht
+OSM_TILE_M = 1500  # OpenStreetMap in Kreisen dieser Größe abfragen und wiederverwenden
 # Platzhalter- und Testseiten des Baukastens, die kein echtes Lokal sind
 JUNK_NAME = re.compile(r"\btest\b|\*hd\*|muster|demo", re.I)
 
@@ -98,8 +98,14 @@ def parse_page(page: str) -> dict:
     return info
 
 
+# Allerweltswörter, die allein kein Beweis für dasselbe Lokal sind
+GENERIC = {"kebab", "kebap", "asia", "asian", "china", "sushi", "burger", "wirtshaus", "bistro",
+           "grillhaus", "backerei", "konditorei", "taverna", "coffee", "more", "kitchen", "food",
+           "munchen", "pizzahaus", "dner", "indisches", "griechisches", "italienisches"}
+
+
 def similar(a: str, b: str) -> bool:
-    ta, tb = tokens(a), tokens(b)
+    ta, tb = tokens(a) - GENERIC, tokens(b) - GENERIC
     if ta & tb:
         return True
     na, nb = "".join(sorted(ta)), "".join(sorted(tb))  # z. B. "Bei-Ling" ~ "Beiling"
@@ -164,6 +170,21 @@ def run(store, fetcher, urls: list[str] | None = None, osm_fetch=None, out=sys.s
             return fetch_restaurants(lat, lng, r, rounds=2, pause_s=15)
     urls = urls if urls is not None else load_kandidaten()
     regions = store.regions()
+    tiles: list[tuple[float, float, list[dict]]] = []
+
+    def osm_near(lat: float, lng: float) -> list[dict] | None:
+        """OSM-Lokale um den Punkt, aus einem schon geladenen Kreis wenn möglich (None = gestört)."""
+        for tlat, tlng, found in tiles:
+            if distance_m(lat, lng, tlat, tlng) <= OSM_TILE_M - NEAR_M:
+                return found
+        try:
+            found = osm_fetch(lat, lng, OSM_TILE_M)
+        except RuntimeError as e:
+            print(f"   OSM gestört: {e}", file=out)
+            return None
+        tiles.append((lat, lng, found))
+        return found
+
     proposals: list[dict] = []
     taken: set[str] = set()
     counts: dict[str, int] = {}
@@ -184,13 +205,13 @@ def run(store, fetcher, urls: list[str] | None = None, osm_fetch=None, out=sys.s
                 res = "steht schon im Nachtrag"
             else:
                 places = [p | {"in_db": True} for p in store.restaurants_near(cand["lat"], cand["lng"], NEAR_M)]
-                try:
-                    places += osm_fetch(cand["lat"], cand["lng"], NEAR_M)
-                except RuntimeError as e:
-                    print(f"   OSM gestört: {e}", file=out)
+                osm = osm_near(cand["lat"], cand["lng"])
+                places += osm or []
                 place, why = match(cand, places)
                 prices = store.dish_prices([place["id"]]) if place else {}
-                if place and place["id"] in taken:
+                if place is None and osm is None:
+                    res, entry = "OpenStreetMap gestört, nicht entschieden", None
+                elif place and place["id"] in taken:
                     res, entry = f"Lokal {place['id']} schon von anderer Seite belegt", None
                 else:
                     res, entry = decide(cand, place, prices)
