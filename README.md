@@ -12,7 +12,8 @@ und speichert sie in Supabase. Die App selbst liegt in einem eigenen, privaten R
 ## Einrichten
 
 Repo → Settings → Secrets and variables → Actions → „New repository secret“:
-`GEMINI_API_KEY`, `GROQ_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`.
+`GEMINI_API_KEY`, `GROQ_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`,
+optional `GOOGLE_PLACES_KEY` (Google-Kennungen für die Fotos, siehe `crawler/guenstig_crawler/place_ids.py`).
 Danach Actions → „Speisekarten-Crawler“ → „Run workflow“.
 
 Lokal testen (Linux):

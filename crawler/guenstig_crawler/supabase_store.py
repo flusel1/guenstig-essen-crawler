@@ -495,3 +495,30 @@ class SupabaseStore:
                                    params={"id": "in.(" + ",".join(map(str, chunk)) + ")"},
                                    json={"kind": kind}, timeout=60)
             self._check(r)
+
+    def restaurants_for_place_ids(self) -> list[dict]:
+        """Lokale mit Gerichten (nur die zeigt die App) mit ihrer Google-Kennung."""
+        try:
+            return self._all("restaurants", {
+                "select": "id,name,lat,lng,address,google_place_id,google_checked_at,dishes!inner(restaurant_id)",
+                "dishes.limit": "1", "order": "id"})
+        except RuntimeError as e:
+            if "google_place_id" in str(e):
+                raise RuntimeError("Spalte google_place_id fehlt: supabase/google_place_id.sql "
+                                   "einmal im SQL-Editor ausführen") from e
+            raise
+
+    def save_place_id(self, restaurant_id: str, place_id: str) -> None:
+        """place_id von Google ('' = kein passender Treffer) mit Prüfzeit speichern."""
+        r = self.session.patch(f"{self.url}/restaurants", params={"id": f"eq.{restaurant_id}"},
+                               json={"google_place_id": place_id,
+                                     "google_checked_at": datetime.now(timezone.utc).isoformat()},
+                               timeout=30)
+        self._check(r)
+
+    def place_id_counts(self) -> dict:
+        rows = self.restaurants_for_place_ids()
+        return {"mit_gerichten": len(rows),
+                "mit_kennung": sum(1 for r in rows if r.get("google_place_id")),
+                "kein_treffer": sum(1 for r in rows if r.get("google_checked_at") and not r.get("google_place_id")),
+                "noch_nicht_gesucht": sum(1 for r in rows if not r.get("google_checked_at"))}
