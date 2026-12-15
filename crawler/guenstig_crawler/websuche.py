@@ -29,7 +29,7 @@ from bs4 import BeautifulSoup
 from .overture import JUNK, distance_m, parse_target, site, tokens
 
 API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 BATCH = 10
 SAME_PLACE_M = 150
 CHAIN_MIN = 3  # gleiche Domain bei so vielen Lokalen = Kette oder Portal
@@ -157,8 +157,8 @@ class Searcher:
         self.api_key = api_key or os.environ["GEMINI_API_KEY"]
         self.model = model or os.environ.get("WEBSUCHE_MODEL", DEFAULT_MODEL)
         self.session = session or requests.Session()
-        self.price_in = float(os.environ.get("WEBSUCHE_PRICE_IN", "0.30"))
-        self.price_out = float(os.environ.get("WEBSUCHE_PRICE_OUT", "2.50"))
+        self.price_in = float(os.environ.get("WEBSUCHE_PRICE_IN", "0.25"))
+        self.price_out = float(os.environ.get("WEBSUCHE_PRICE_OUT", "1.50"))
         self.prompts = 0
         self.searches = 0
         self.token_usd = 0.0
