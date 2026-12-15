@@ -135,7 +135,8 @@ def match(cand: dict, places: list[dict]) -> tuple[dict | None, str]:
     return None, ""
 
 
-def decide(cand: dict, place: dict | None, prices: dict, checked: bool = True) -> tuple[str, dict | None]:
+def decide(cand: dict, place: dict | None, prices: dict, checked: bool = True,
+           replace_own: bool = False) -> tuple[str, dict | None]:
     """(Ergebnis-Text, Nachtrag-Eintrag oder None)."""
     url = cand["url"]
     if place is None:
@@ -148,6 +149,10 @@ def decide(cand: dict, place: dict | None, prices: dict, checked: bool = True) -
         return f"hat schon eine Webseite mit Gerichten ({own}), bleibt", None
     if own and not checked:  # eigene Webseite erst einmal selbst lesen lassen
         return f"eigene Webseite noch nicht gelesen ({own}), bleibt vorerst", None
+    if own and not replace_own:
+        # Test 15.12.2026: 25 eatbu/metro-Seiten statt eigener Webseite brachten 24x keine
+        # Speisekarte (meist nur Adresse/Kontakt). Eigene Webseite deshalb behalten.
+        return f"hat eigene Webseite ({own}), bleibt", None
     entry = {"id": place["id"], "name": place["name"], "lat": round(place["lat"], 6),
              "lng": round(place["lng"], 6)}
     addr = place.get("address") or cand.get("address")

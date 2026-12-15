@@ -99,8 +99,11 @@ def test_run_db_zwilling_vor_osm_und_webseite_mit_gerichten_bleibt(monkeypatch):
     osm = [{"id": "osm-node-1", "name": "Pula", "lat": 48.17625, "lng": 11.22925, "website": ""}]
     db = [{"id": "osm-ovt-x", "name": "Restaurant Pula", "lat": 48.1762, "lng": 11.2292,
            "website": "https://pula-alt.de", "checked_at": "2026-12-01"}]
-    res, _ = run(Store(db), {"https://restaurant-pula.metro.rest/": PULA}, osm)
-    assert res[0]["id"] == "osm-ovt-x" and "alte Webseite ohne Gerichte" in res[0]["hinweis"]
+    res, text = run(Store(db), {"https://restaurant-pula.metro.rest/": PULA}, osm)
+    assert res == [] and "hat eigene Webseite" in text  # Zwilling gefunden, eigene Seite bleibt
+    _, e = k.decide({"url": "https://restaurant-pula.metro.rest/"}, db[0] | {"in_db": True}, {},
+                    replace_own=True)
+    assert e["id"] == "osm-ovt-x" and "alte Webseite ohne Gerichte" in e["hinweis"]
     res, text = run(Store(db, {"osm-ovt-x": [9.5]}), {"https://restaurant-pula.metro.rest/": PULA}, osm)
     assert res == [] and "bleibt" in text
 
