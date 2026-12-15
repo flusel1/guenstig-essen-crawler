@@ -230,13 +230,15 @@ def run_nachtrag(store: SupabaseStore, fetcher: PoliteFetcher, extractor,
     known = store.known_restaurants(list(entries))
     saved = 0
     for rid, e in entries.items():
-        if (known.get(rid) or {}).get("checked_at"):
-            continue
+        k = known.get(rid) or {}
+        if k.get("checked_at") and (k.get("website") or e["website"]) == e["website"]:
+            continue  # schon mit dieser Webseite eingelesen (neue/geänderte Webseite: neu holen)
         if chain_key({"name": e.get("name", ""), "brand": e.get("kette", "")}):
             continue  # Kettenfiliale: bekommt die Karte in run_chains
         r = {"id": rid, "name": e["name"], "lat": e["lat"], "lng": e["lng"],
              "address": e.get("address", ""), "phone": e.get("phone", ""),
-             "website": e["website"], "hours": parse_opening_hours(e.get("opening_hours", ""))}
+             "website": e["website"],
+             "hours": parse_opening_hours(e.get("opening_hours", "")) or k.get("hours")}
         print(f"Nachtrag: {r['name']} – {r['website']}", file=sys.stderr)
         try:
             prints, dishes, _ = crawl_restaurant(r, fetcher, extractor, {})
@@ -641,6 +643,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.neu_einlesen:
         from .refresh import reread_by_name
         store, extractor = SupabaseStore(), build_extractor()
+        if args.neu_einlesen.strip().lower() == "nachtrag":  # alle neuen/geänderten Nachträge sofort
+            n = run_nachtrag(store, PoliteFetcher(), extractor, args.max_per_restaurant)
+            print(f"{n} Nachträge eingelesen", file=sys.stderr)
+            return 0
         if run_nachtrag(store, PoliteFetcher(), extractor, args.max_per_restaurant,
                         entries=nachtrag_by_name(args.neu_einlesen)):
             return 0  # neuer Nachtrag eben eingelesen, nicht doppelt auswerten
@@ -661,7 +667,7 @@ def main(argv: list[str] | None = None) -> int:
         store = SupabaseStore()
         rows = store.find_by_name(args.suche_name)
         for r in rows:
-            print(f"{r['name']} | {r['address']} | {r['lat']:.5f},{r['lng']:.5f} | {r['website']} | "
+            print(f"{r['name']} [{r['id']}] | {r['address']} | {r['lat']:.5f},{r['lng']:.5f} | {r['website']} | "
                   f"geprüft {r['checked_at']} | Seiten {list((r.get('fingerprint') or {}))}", file=sys.stderr)
             print(f"     Öffnungszeiten OSM: {r.get('hours') or 'unbekannt'} | Webseite: {r.get('web_hours')}",
                   file=sys.stderr)
@@ -687,8 +693,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.pruef_ort:
         from .pruef_ort import report
-        lat, lng = (float(x) for x in args.pruef_ort.split(","))
-        report(lat, lng, 1500, SupabaseStore())
+        parts = [float(x) for x in args.pruef_ort.split(",")]
+        radius = int(parts[2]) if len(parts) > 2 else 1500  # optional: Radius in m
+        report(parts[0], parts[1], min(radius, 10000), SupabaseStore())
         return 0
     if args.test_url:
         fetcher, extractor = PoliteFetcher(), build_extractor()

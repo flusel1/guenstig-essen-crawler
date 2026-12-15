@@ -39,5 +39,122 @@
     "phone": "+49 8141 4041244",
     "website": "https://www.flori-eichenau.de/",
     "hinweis": "Café/Restaurant am Rathaus; in OSM 14.12.2026 nicht gefunden (Overpass gestört), Koordinaten laut OpenTable"
+  },
+  {
+    "id": "osm-node-678646465",
+    "name": "Pizzeria Rimini",
+    "lat": 49.38516,
+    "lng": 8.37477,
+    "address": "Hauptstraße 3, 67105 Schifferstadt",
+    "website": "https://pizzeria-rimini.metro.rest/",
+    "hinweis": "Schifferstadt-Suche 15.12.2026"
+  },
+  {
+    "id": "osm-node-679748603",
+    "name": "Ristorante Chalet",
+    "lat": 49.38603,
+    "lng": 8.36977,
+    "address": "Burgstraße 8, 67105 Schifferstadt",
+    "website": "https://ristorante-chalet-schifferstadt.metro.rest/",
+    "hinweis": "Schifferstadt-Suche 15.12.2026"
+  },
+  {
+    "id": "osm-ovt-f161d667-4153-4349-abe5-509dba356820",
+    "name": "Taverne Troja",
+    "lat": 49.39029,
+    "lng": 8.36944,
+    "address": "Bahnhofstraße 84, 67105 Schifferstadt",
+    "website": "https://taverne-troja-schifferstadt.metro.rest/",
+    "hinweis": "Schifferstadt-Suche 15.12.2026: alte Webseite tot/falsch"
+  },
+  {
+    "id": "osm-ovt-88df47b1-ec2a-4740-bf22-48071f2357ce",
+    "name": "Zum Sängerheim",
+    "lat": 49.38682,
+    "lng": 8.37923,
+    "address": "Friedensstraße 20, 67105 Schifferstadt",
+    "website": "https://zumsangerheim.metro.rest/",
+    "hinweis": "Schifferstadt-Suche 15.12.2026: alte Webseite tot/falsch"
+  },
+  {
+    "id": "osm-node-444355155",
+    "name": "NEMO",
+    "lat": 49.38561,
+    "lng": 8.39166,
+    "address": "Am Katzenbaumerschlag 1, 67105 Schifferstadt",
+    "website": "https://restaurantnemo.de/",
+    "hinweis": "Schifferstadt-Suche 15.12.2026: alte Webseite tot/falsch"
+  },
+  {
+    "id": "osm-ovt-73cef60a-ea24-47f7-b955-2aa7d7773aab",
+    "name": "Asia Express im Kaufland",
+    "lat": 49.38369,
+    "lng": 8.39105,
+    "address": "Waldspitzweg 1, 67105 Schifferstadt",
+    "website": "https://asia-express-im-kaufland.metro.rest/",
+    "hinweis": "Schifferstadt-Suche 15.12.2026: alte Webseite tot/falsch"
+  },
+  {
+    "id": "osm-node-4685124572",
+    "name": "KOYA Feinkost Döner & Pizza",
+    "lat": 49.38395,
+    "lng": 8.39278,
+    "address": "Waldspitzweg, 67105 Schifferstadt",
+    "website": "https://koya-doener-haehnchengrill-feinkost-pizza-im-kaufland.metro.rest/",
+    "hinweis": "Schifferstadt-Suche 15.12.2026"
+  },
+  {
+    "id": "osm-node-668206090",
+    "name": "Istanbul Grillhaus",
+    "lat": 49.38219,
+    "lng": 8.39316,
+    "address": "Waldspitzweg 5, 67105 Schifferstadt",
+    "website": "https://istanbul-grillhaus-schifferstadt.eatbu.com/",
+    "hinweis": "Schifferstadt-Suche 15.12.2026"
+  },
+  {
+    "id": "osm-node-9737686433",
+    "name": "Baba Ali's Imbiss",
+    "lat": 49.38284,
+    "lng": 8.39735,
+    "address": "Im Lettenhorst 17, 67105 Schifferstadt",
+    "website": "https://baba-alls-imbiss-schifferstadt.eatbu.com/",
+    "hinweis": "Schifferstadt-Suche 15.12.2026"
+  },
+  {
+    "id": "osm-ovt-53f78d56-dda3-4beb-911a-75b48bf72c74",
+    "name": "La Cantina 2 Phönixheim",
+    "lat": 49.37226,
+    "lng": 8.38468,
+    "address": "Speyerer Straße 147, 67105 Schifferstadt",
+    "website": "https://la-cantina-2-phoenixheim-restaurant.metro.rest/",
+    "hinweis": "Schifferstadt-Suche 15.12.2026: alte Webseite tot/falsch"
+  },
+  {
+    "id": "osm-node-471130524",
+    "name": "Zur Fischerhütte",
+    "lat": 49.40109,
+    "lng": 8.37302,
+    "address": "Am Bahnweiher 29, 67105 Schifferstadt",
+    "website": "https://restaurant-fischerhuette-schifferstadt.metro.rest/",
+    "hinweis": "Schifferstadt-Suche 15.12.2026"
+  },
+  {
+    "id": "osm-ovt-f3410fa6-80ad-480e-9fce-db1dd179c8a1",
+    "name": "Naturfreundehaus Behler Haisl",
+    "lat": 49.36904,
+    "lng": 8.32671,
+    "address": "In den Stümpfen, 67459 Böhl-Iggelheim",
+    "website": "https://naturfreundehaus-behlerhaisl.metro.rest/",
+    "hinweis": "Schifferstadt-Suche 15.12.2026: alte Webseite tot/falsch"
+  },
+  {
+    "id": "osm-node-392570556",
+    "name": "Istanbul Pizza-Kebap-Haus",
+    "lat": 49.41971,
+    "lng": 8.3958,
+    "address": "Haardtstraße 1, 67117 Limburgerhof",
+    "website": "https://istanbul-pizza-kebap-haus-limburgerhof.metro.rest/",
+    "hinweis": "Schifferstadt-Suche 15.12.2026"
   }
 ]

@@ -32,8 +32,8 @@ def test_extra_website_fills_missing_osm_website(monkeypatch):
     monkeypatch.setitem(osm.EXTRA_WEBSITES, "osm-node-1", {"id": "osm-node-1", "website": "https://ariana.example/"})
     el = {"type": "node", "id": 1, "lat": 48.19, "lon": 11.37, "tags": {"name": "Ariana", "amenity": "fast_food"}}
     assert osm.element_to_restaurant(el)["website"] == "https://ariana.example/"
-    el["tags"]["website"] = "https://andere.example/"
-    assert osm.element_to_restaurant(el)["website"] == "https://andere.example/"
+    el["tags"]["website"] = "https://tot.example/"  # Nachtrag gewinnt auch gegen tote OSM-Seite
+    assert osm.element_to_restaurant(el)["website"] == "https://ariana.example/"
 
 
 def test_nachtrag_json_is_valid():
@@ -188,3 +188,22 @@ def test_click_words():
     for label in ("Öffnungszeiten", "Info", "Über uns", "Kontakt", "Opening hours"):
         assert render.CLICK_WORDS.search(label), label
     assert not render.CLICK_WORDS.search("Pizza Margherita")
+
+
+def test_run_nachtrag_rereads_when_website_replaced(monkeypatch):
+    """Fall Nemo Schifferstadt: DB hat eine tote Webseite, der Nachtrag eine neue.
+    Dann neu einlesen und die Öffnungszeiten aus OSM behalten."""
+    entries = {"osm-node-9": {"id": "osm-node-9", "name": "NEMO", "lat": 49.38, "lng": 8.39,
+                              "website": "https://restaurantnemo.de/"},
+               "osm-node-8": {"id": "osm-node-8", "name": "Gleich", "lat": 49.38, "lng": 8.39,
+                              "website": "https://gleich.example/"}}
+    hours = {"2": [["11:30", "14:30"]]}
+    store = FakeStore({"osm-node-9": {"checked_at": "2026-12-14T00:00:00+00:00",
+                                      "website": "https://www.bistro-nemo.de/", "hours": hours},
+                       "osm-node-8": {"checked_at": "2026-12-14T00:00:00+00:00",
+                                      "website": "https://gleich.example/"}})
+    monkeypatch.setattr(main_mod, "crawl_restaurant", lambda r, *a, **k: ({}, [], 1))
+    main_mod.run_nachtrag(store, None, None, 0, entries)
+    assert [s[0]["id"] for s in store.saved] == ["osm-node-9"]
+    assert store.saved[0][0]["website"] == "https://restaurantnemo.de/"
+    assert store.saved[0][0]["hours"] == hours

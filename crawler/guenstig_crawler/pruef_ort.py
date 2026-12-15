@@ -22,7 +22,7 @@ def distance_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
 def status(r: dict, known: dict, prices: dict) -> str:
     if not r["website"]:
         return "keine Webseite in OpenStreetMap"
-    if r["id"] not in known:
+    if r["id"] not in known or not known[r["id"]].get("checked_at", True):
         return "noch nicht geprüft"
     p = [x for x in prices.get(r["id"], []) if x >= MIN_PRICE]
     if not p:
@@ -35,7 +35,18 @@ def report(lat: float, lng: float, radius_m: int, store: SupabaseStore, out=sys.
     inside = [g["name"] for g in regions
               if distance_km(lat, lng, g["lat"], g["lng"]) <= g["radius_km"]]
     print(f"Ort {lat},{lng}: abgedeckt durch {', '.join(inside) or 'KEINE Region'}", file=out)
-    found = fetch_restaurants(lat, lng, radius_m)
+    try:
+        found = fetch_restaurants(lat, lng, radius_m)
+    except RuntimeError as e:  # Overpass gestört: dann wenigstens die Datenbank zeigen
+        print(f"OpenStreetMap nicht erreichbar: {e}", file=out)
+        found = []
+    # Lokale, die nur in der Datenbank stehen (z. B. aus Overture), auch zeigen
+    seen = {r["id"] for r in found}
+    near = getattr(store, "restaurants_near", None)
+    for d in (near(lat, lng, radius_m) if near else []):
+        if d["id"] not in seen and distance_km(lat, lng, d["lat"], d["lng"]) * 1000 <= radius_m:
+            found.append({"id": d["id"], "name": d["name"], "lat": d["lat"], "lng": d["lng"],
+                          "website": d.get("website") or "", "amenity": "nur Datenbank"})
     for rid, e in EXTRA_WEBSITES.items():  # von Hand nachgetragen, fehlen in OSM
         if rid.startswith("osm-manuell") and distance_km(lat, lng, e["lat"], e["lng"]) * 1000 <= radius_m:
             found.append({"id": rid, "name": e["name"], "lat": e["lat"], "lng": e["lng"],
@@ -46,8 +57,9 @@ def report(lat: float, lng: float, radius_m: int, store: SupabaseStore, out=sys.
     for r in sorted(found, key=lambda r: distance_km(lat, lng, r["lat"], r["lng"])):
         m = int(distance_km(lat, lng, r["lat"], r["lng"]) * 1000)
         s = status(r, known, prices)
-        rows.append({"name": r["name"], "m": m, "status": s})
-        print(f"{m:5d} m  {r['name']}  [{r['amenity']}, {r['id']}]  -> {s}", file=out)
+        rows.append({"name": r["name"], "m": m, "status": s, "id": r["id"], "website": r["website"]})
+        site = f"  {r['website']}" if r["website"] else ""
+        print(f"{m:5d} m  {r['name']}  [{r['amenity']}, {r['id']}, {r['lat']:.5f},{r['lng']:.5f}]{site}  -> {s}", file=out)
     shown = sum(1 for x in rows if "Gerichte ab" in x["status"] and "keine" not in x["status"])
     print(f"{len(rows)} Lokale im Umkreis von {radius_m} m, davon {shown} mit Gerichten in der App",
           file=out)
