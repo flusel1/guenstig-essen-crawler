@@ -637,7 +637,30 @@ def main(argv: list[str] | None = None) -> int:
                     help="mit --overture: nur anzeigen, nichts eintragen")
     ap.add_argument("--statistik", action="store_true",
                     help="Zahlen zu gespeicherten Lokalen/Gerichten zeigen (kostenlos, ohne KI)")
+    ap.add_argument("--place-ids", type=int, default=0,
+                    help="Google-Kennungen suchen: höchstens so viele Essentials-Abrufe (10.000/Monat frei)")
+    ap.add_argument("--place-ids-pro", type=int, default=60,
+                    help="höchstens so viele Namensprüfungen (Place Details Pro, 5.000/Monat frei)")
+    ap.add_argument("--place-ids-suche-pro", type=int, default=30,
+                    help="höchstens so viele Ersatz-Suchen wie in der App (Text Search Pro, 5.000/Monat frei)")
+    ap.add_argument("--place-ids-minuten", type=float, default=20, help="Zeitlimit für die Google-Kennungen")
+    ap.add_argument("--place-ids-einmalig", action="store_true",
+                    help="großer Einmal-Lauf: auch wenn heute schon gesucht wurde")
+    ap.add_argument("--place-ids-vergleich", type=int, default=0,
+                    help="Testlauf ohne Speichern: so viele Lokale mit neuem und altem Weg suchen")
     args = ap.parse_args(argv)
+    if args.place_ids or args.place_ids_vergleich:
+        from . import place_ids
+        key = place_ids.key_from_env()
+        if not key:
+            print("GOOGLE_PLACES_KEY fehlt, Google-Kennungen werden übersprungen", file=sys.stderr)
+            return 0
+        if args.place_ids_vergleich:
+            place_ids.compare(SupabaseStore(), key, args.place_ids_vergleich)
+        else:
+            place_ids.run(SupabaseStore(), key, args.place_ids, args.place_ids_pro, args.place_ids_suche_pro,
+                          minutes=args.place_ids_minuten, once_a_day=not args.place_ids_einmalig)
+        return 0
     if args.overture:
         from .overture import import_overture
         import_overture(SupabaseStore(), args.overture, dry_run=args.overture_nur_zeigen)
@@ -661,6 +684,10 @@ def main(argv: list[str] | None = None) -> int:
             uebersicht(SupabaseStore())
         except RuntimeError as e:
             print(f"Übersicht nicht möglich: {e}", file=sys.stderr)
+        try:
+            print(f"Google-Kennungen: {SupabaseStore().place_id_counts()}", file=sys.stderr)
+        except RuntimeError as e:
+            print(f"Google-Kennungen nicht prüfbar: {e}", file=sys.stderr)
         stats = selection_stats(SupabaseStore().restaurants_for_refresh())
         print(f"Statistik: {stats}", file=sys.stderr)
         try:

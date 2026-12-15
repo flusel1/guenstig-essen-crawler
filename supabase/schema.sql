@@ -16,6 +16,8 @@ create table if not exists restaurants (
 );
 create index if not exists restaurants_lat_lng on restaurants (lat, lng);
 alter table restaurants add column if not exists web_hours jsonb;
+alter table restaurants add column if not exists google_place_id text;        -- Google-Kennung, '' = kein Treffer
+alter table restaurants add column if not exists google_checked_at timestamptz;
 
 create table if not exists dishes (
   id            bigint generated always as identity primary key,
@@ -131,6 +133,8 @@ begin
            case when coalesce(r.hours, '{}'::jsonb) = '{}'::jsonb
                 then coalesce(r.web_hours, '{}'::jsonb) else r.hours end as hours,
            r.checked_at,
+           -- Google-Kennung für Karte/Foto (Crawler sucht sie einmal, '' = kein Treffer)
+           nullif(r.google_place_id, '') as place_id,
            (select coalesce(jsonb_agg(jsonb_build_object(
               'restaurantId', d.restaurant_id, 'name', d.name, 'price', d.price,
               'category', d.category, 'vegetarian', d.vegetarian, 'days', d.days,
