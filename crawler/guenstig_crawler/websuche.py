@@ -1,5 +1,8 @@
-"""Fehlende Webseiten per Google-Suche über Gemini finden ("Grounding with Google
-Search"), für Lokale aus OpenStreetMap, die keine Webseite eingetragen haben.
+"""Fehlende Webseiten mit Gemini finden, für Lokale aus OpenStreetMap, die keine
+Webseite eingetragen haben. OHNE "Grounding with Google Search": dessen Bedingungen
+verbieten, gefundene Treffer/Links zu speichern oder daraus ein Verzeichnis zu bauen
+(Gemini API Additional Terms, geprüft 15.12.2026). Gemini nennt die Webseite aus
+seinem Wissen; jede Adresse wird danach selbst geladen und geprüft.
 
 Gesucht wird nur die EIGENE Webseite des Lokals, auch auf Baukästen (Jimdo, Wix,
 WordPress, metro.rest, eatbu, Webnode, site123 …). Portale wie speisekarte.de,
@@ -11,9 +14,7 @@ Postleitzahl oder Straße müssen auf der Seite stehen. So fallen erfundene oder
 falsche Treffer weg. Treffer kommen ungeprüft (checked_at leer) in die
 Datenbank; das Einlesen macht danach das Auffrischen (oder bezahlt mit Deckel).
 
-Kosten: Gemini 2.5 rechnet pro Anfrage mit Suche ab ("grounded prompt"),
-1.500 pro Tag kostenlos, darüber 35 $ je 1.000. Deshalb 10 Lokale pro Anfrage
-und ein Deckel für Anfragen pro Lauf. Dazu kommen die Tokens (wenige Cent)."""
+Kosten: nur Tokens, etwa 1 Cent je 100 Lokale. Deckel für Anfragen pro Lauf.""""
 from __future__ import annotations
 
 import json
@@ -46,8 +47,7 @@ MORE_JUNK = ("speisekarte", "lieferservice.", "pizza.de", "foodpanda", "just-eat
              "marktguru", "uber.com", "order.store", "lieferheld", "gastroguide", "restaurant-kritik",
              "tischreservierung", "resmio", "bookatable", "zenchef", "dinnerbooking", "eat.ch")
 
-PROMPT = """Benutze für JEDES der folgenden Lokale die Google-Suche (Name + Ort) und finde die
-EIGENE Webseite des Lokals. Antworte nicht aus dem Gedächtnis.
+PROMPT = """Nenne für jedes der folgenden Lokale die EIGENE Webseite des Lokals, wenn du sie kennst.
 Erlaubt sind auch Seiten auf Homepage-Baukästen (z. B. jimdo, wix, wordpress, webnode,
 site123, metro.rest, eatbu, business.site, ionos, strato, one.com, godaddy).
 NICHT erlaubt sind Portale, Verzeichnisse, Lieferdienste, Bewertungs- und Reservierungsseiten
@@ -214,7 +214,6 @@ class Searcher:
     def ask(self, places: list[dict]) -> dict[int, str]:
         text = PROMPT + "\n".join(describe(i, p) for i, p in enumerate(places, 1))
         body = {"contents": [{"role": "user", "parts": [{"text": text}]}],
-                "tools": [{"google_search": {}}],
                 "generationConfig": {"temperature": 0}}
         r = None
         for attempt in range(4):

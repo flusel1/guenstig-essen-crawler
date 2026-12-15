@@ -635,10 +635,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--overture-nur-zeigen", action="store_true",
                     help="mit --overture: nur anzeigen, nichts eintragen")
     ap.add_argument("--websuche", default="",
-                    help="Fehlende Webseiten per Gemini-Google-Suche finden: 'alle', Regionen (Komma) oder "
+                    help="Fehlende Webseiten per Gemini finden (ohne Google-Suche): 'alle', Regionen (Komma) oder "
                          "'lat,lng,meter'; mit 'zeigen:' davor nur anzeigen")
     ap.add_argument("--websuche-max", type=int, default=int(os.environ.get("WEBSUCHE_MAX", "1400")),
-                    help="höchstens so viele Gemini-Anfragen mit Suche (1.500/Tag kostenlos)")
+                    help="höchstens so viele Gemini-Anfragen")
     ap.add_argument("--statistik", action="store_true",
                     help="Zahlen zu gespeicherten Lokalen/Gerichten zeigen (kostenlos, ohne KI)")
     args = ap.parse_args(argv)

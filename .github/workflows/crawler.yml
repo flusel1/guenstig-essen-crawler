@@ -69,7 +69,7 @@ on:
         description: "Alle noch nie gelesenen Lokale (Overture, Websuche) mit bezahlter Gemini-KI einlesen: Kostendeckel in US-Dollar; Regionen (Komma-getrennt) im Feld bulk_regionen, leer = alle"
         default: ""
       websuche:
-        description: "Fehlende Webseiten per Gemini-Google-Suche finden (1.500 Anfragen/Tag gratis): 'alle', Regionen (Komma) oder 'lat,lng,meter'; 'zeigen:' davor = nur anzeigen"
+        description: "Fehlende Webseiten per Gemini finden (ohne Google-Suche, ca. 1 Cent je 100 Lokale): 'alle', Regionen (Komma) oder 'lat,lng,meter'; 'zeigen:' davor = nur anzeigen"
         default: ""
       nur_ketten:
         description: "Nur Ketten-Wochenkarten (z. B. Vinzenzmurr) aktualisieren, sonst nichts (kostenlos)"
@@ -147,7 +147,7 @@ jobs:
             *) python -m guenstig_crawler --overture "$ZIEL" ;;
           esac
 
-      - name: Fehlende Webseiten per Gemini-Google-Suche finden
+      - name: Fehlende Webseiten per Gemini finden
         if: ${{ (github.event.inputs.websuche || '') != '' }}
         working-directory: crawler
         env:
