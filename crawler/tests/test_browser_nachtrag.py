@@ -32,8 +32,8 @@ def test_extra_website_fills_missing_osm_website(monkeypatch):
     monkeypatch.setitem(osm.EXTRA_WEBSITES, "osm-node-1", {"id": "osm-node-1", "website": "https://ariana.example/"})
     el = {"type": "node", "id": 1, "lat": 48.19, "lon": 11.37, "tags": {"name": "Ariana", "amenity": "fast_food"}}
     assert osm.element_to_restaurant(el)["website"] == "https://ariana.example/"
-    el["tags"]["website"] = "https://andere.example/"
-    assert osm.element_to_restaurant(el)["website"] == "https://andere.example/"
+    el["tags"]["website"] = "https://tot.example/"  # Nachtrag gewinnt auch gegen tote OSM-Seite
+    assert osm.element_to_restaurant(el)["website"] == "https://ariana.example/"
 
 
 def test_nachtrag_json_is_valid():
