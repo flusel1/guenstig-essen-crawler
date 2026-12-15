@@ -200,6 +200,9 @@ class Searcher:
         except (KeyError, IndexError, TypeError):
             return {}
         self.searches += len((cand.get("groundingMetadata") or {}).get("webSearchQueries") or [])
+        if self.prompts <= 3:  # zur Kontrolle die ersten Antworten zeigen
+            print(f"   Antwort {self.prompts}: {answer[:600]!r} | Suchen: "
+                  f"{(cand.get('groundingMetadata') or {}).get('webSearchQueries')}", file=sys.stderr)
         return parse_answer(answer)
 
 
