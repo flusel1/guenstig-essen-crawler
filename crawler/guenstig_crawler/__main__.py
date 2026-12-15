@@ -691,6 +691,10 @@ def main(argv: list[str] | None = None) -> int:
                   f"{t.get('website') or t.get('contact:website') or 'keine Webseite'}", file=sys.stderr)
         print(f"{len(hits)} Treffer in OpenStreetMap", file=sys.stderr)
         return 0
+    if args.pruef_ort.strip().lower() == "kandidaten":  # gefundene Webseiten Lokalen zuordnen
+        from .kandidaten import run as run_kandidaten
+        run_kandidaten(SupabaseStore(), PoliteFetcher())
+        return 0
     if args.pruef_ort:
         from .pruef_ort import report
         parts = [float(x) for x in args.pruef_ort.split(",")]
