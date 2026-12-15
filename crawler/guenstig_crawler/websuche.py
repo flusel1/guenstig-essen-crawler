@@ -14,7 +14,7 @@ Postleitzahl oder Straße müssen auf der Seite stehen. So fallen erfundene oder
 falsche Treffer weg. Treffer kommen ungeprüft (checked_at leer) in die
 Datenbank; das Einlesen macht danach das Auffrischen (oder bezahlt mit Deckel).
 
-Kosten: nur Tokens, etwa 1 Cent je 100 Lokale. Deckel für Anfragen pro Lauf.""""
+Kosten: nur Tokens, etwa 1 Cent je 100 Lokale. Deckel für Anfragen pro Lauf."""
 from __future__ import annotations
 
 import json
