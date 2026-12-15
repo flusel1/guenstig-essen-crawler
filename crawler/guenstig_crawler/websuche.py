@@ -29,7 +29,7 @@ from bs4 import BeautifulSoup
 from .overture import JUNK, distance_m, parse_target, site, tokens
 
 API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-DEFAULT_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_MODEL = "gemini-3.5-flash"
 BATCH = 10
 SAME_PLACE_M = 150
 CHAIN_MIN = 3  # gleiche Domain bei so vielen Lokalen = Kette oder Portal
