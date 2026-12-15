@@ -51,14 +51,16 @@ Für jedes Gericht:
 
 Zusätzlich "hours": die regulären ÖFFNUNGSZEITEN des Lokals, falls sie im Inhalt
 oder im Auszug der Startseite stehen. Ein Eintrag je Wochentag und Zeitraum:
-day (1=Montag bis 7=Sonntag), from und to als "HH:MM". Ruhetage weglassen,
+day (1=Montag bis 7=Sonntag), from und to als "HH:MM" im 24-Stunden-Format
+(englisch "5:00 PM" = "17:00"). Ruhetage weglassen,
 Mittagspause = zwei Einträge. Keine Küchenzeiten, keine Feiertage. Erfinde
 nichts: stehen keine Öffnungszeiten da, leere Liste.
 """
 
 HOURS_PROMPT = """Du bekommst einen Textauszug von der Webseite eines Restaurants.
 Gib die regulären ÖFFNUNGSZEITEN zurück. Ein Eintrag je Wochentag und Zeitraum:
-day (1=Montag bis 7=Sonntag), from und to als "HH:MM". Ruhetage weglassen,
+day (1=Montag bis 7=Sonntag), from und to als "HH:MM" im 24-Stunden-Format
+(englisch "5:00 PM" = "17:00"). Ruhetage weglassen,
 Mittagspause = zwei Einträge. Keine Küchenzeiten, keine Feiertage. Erfinde
 nichts: stehen keine Öffnungszeiten da, gib eine leere Liste zurück.
 """

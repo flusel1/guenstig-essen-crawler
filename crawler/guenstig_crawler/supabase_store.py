@@ -375,6 +375,20 @@ class SupabaseStore:
                                json={"web_hours": None}, timeout=60)
         return len(self._check(r).json())
 
+    def all_web_hours(self) -> list[dict]:
+        """Alle Lokale mit gespeicherten Webseiten-Öffnungszeiten."""
+        return self._all("restaurants", {"select": "id,name,web_hours",
+                                         "web_hours": "not.is.null", "order": "id"})
+
+    def clear_web_hours(self, ids: list[str]) -> None:
+        """Webseiten-Zeiten löschen: der Nachtrag liest sie dann neu."""
+        for i in range(0, len(ids), 100):
+            chunk = ids[i:i + 100]
+            r = self.session.patch(f"{self.url}/restaurants",
+                                   params={"id": "in.(" + ",".join(chunk) + ")"},
+                                   json={"web_hours": None}, timeout=60)
+            self._check(r)
+
     def save_web_hours(self, restaurant_id: str, hours: dict) -> None:
         r = self.session.patch(f"{self.url}/restaurants", params={"id": f"eq.{restaurant_id}"},
                                json={"web_hours": hours}, timeout=30)

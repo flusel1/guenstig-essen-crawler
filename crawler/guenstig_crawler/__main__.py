@@ -590,6 +590,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--bulk-regions", default="", help="nur diese Regionen (Komma-getrennt)")
     ap.add_argument("--max-cost-usd", type=float, default=1.0, help="Kostendeckel für --bulk")
     ap.add_argument("--workers", type=int, default=6, help="parallele Lokale bei --bulk")
+    ap.add_argument("--zeiten-12h", default="", choices=["", "pruefen", "zuruecksetzen"],
+                    help="Webseiten-Zeiten mit altem AM/PM-Lesefehler zeigen bzw. zum Neueinlesen löschen")
     ap.add_argument("--hours-recheck", action="store_true",
                     help="Lokale, bei denen bisher keine Öffnungszeiten gefunden wurden, erneut prüfen")
     ap.add_argument("--hours-minutes", type=float, default=25, help="Zeitlimit für den Öffnungszeiten-Nachtrag")
@@ -695,6 +697,20 @@ def main(argv: list[str] | None = None) -> int:
                   f"{t.get('addr:street', '')} {t.get('addr:housenumber', '')} | {lat},{lng} | "
                   f"{t.get('website') or t.get('contact:website') or 'keine Webseite'}", file=sys.stderr)
         print(f"{len(hits)} Treffer in OpenStreetMap", file=sys.stderr)
+        return 0
+    if args.zeiten_12h:
+        from .website_hours import looks_like_12h_misread
+        store = SupabaseStore()
+        rows = store.all_web_hours()
+        bad = [r for r in rows if looks_like_12h_misread(r["web_hours"])]
+        print(f"{len(rows)} Lokale mit Webseiten-Zeiten, {len(bad)} sehen nach AM/PM-Lesefehler aus",
+              file=sys.stderr)
+        for r in bad[:60]:
+            print(f"  {r['id']} | {r['name']} | {r['web_hours']}", file=sys.stderr)
+        if args.zeiten_12h == "zuruecksetzen" and bad:
+            store.clear_web_hours([r["id"] for r in bad])
+            print(f"{len(bad)} zurückgesetzt: der tägliche Öffnungszeiten-Nachtrag liest sie neu",
+                  file=sys.stderr)
         return 0
     if args.pruef_ort.strip().lower() == "kandidaten":  # gefundene Webseiten Lokalen zuordnen
         from .kandidaten import run as run_kandidaten
