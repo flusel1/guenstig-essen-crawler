@@ -176,6 +176,15 @@ class Searcher:
                 time.sleep(20 * (attempt + 1))
                 continue
             break
+        if r is not None and r.status_code == 404:  # Modell gibt es nicht (mehr): verfügbare zeigen
+            try:
+                lst = self.session.get("https://generativelanguage.googleapis.com/v1beta/models",
+                                       headers={"x-goog-api-key": self.api_key},
+                                       params={"pageSize": 200}, timeout=30).json()
+                print("Verfügbare Modelle: " + ", ".join(
+                    m["name"].split("/")[-1] for m in lst.get("models", [])), file=sys.stderr)
+            except Exception:  # noqa: BLE001
+                pass
         if r is None or r.status_code != 200:
             raise RuntimeError(f"Gemini-Suche: {r.status_code if r is not None else '-'} "
                                f"{(r.text if r is not None else '')[:300]}")
