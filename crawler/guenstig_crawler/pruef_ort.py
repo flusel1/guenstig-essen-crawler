@@ -59,7 +59,7 @@ def report(lat: float, lng: float, radius_m: int, store: SupabaseStore, out=sys.
         s = status(r, known, prices)
         rows.append({"name": r["name"], "m": m, "status": s, "id": r["id"], "website": r["website"]})
         site = f"  {r['website']}" if r["website"] else ""
-        print(f"{m:5d} m  {r['name']}  [{r['amenity']}, {r['id']}]{site}  -> {s}", file=out)
+        print(f"{m:5d} m  {r['name']}  [{r['amenity']}, {r['id']}, {r['lat']:.5f},{r['lng']:.5f}]{site}  -> {s}", file=out)
     shown = sum(1 for x in rows if "Gerichte ab" in x["status"] and "keine" not in x["status"])
     print(f"{len(rows)} Lokale im Umkreis von {radius_m} m, davon {shown} mit Gerichten in der App",
           file=out)
