@@ -31,7 +31,7 @@ on:
         type: boolean
         default: false
       neu_einlesen:
-        description: "Lokal nach Namen sofort komplett neu einlesen (kostenlos), z. B. bei einem falschen Preis"
+        description: "Lokal nach Namen sofort komplett neu einlesen (kostenlos), z. B. bei einem falschen Preis; 'nachtrag' = alle neuen Webseiten-Nachträge"
         default: ""
       hours_backfill:
         description: "Öffnungszeiten für so viele bereits erfasste Lokale nachtragen (kostenlos über Groq)"

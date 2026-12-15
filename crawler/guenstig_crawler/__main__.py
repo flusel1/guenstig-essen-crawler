@@ -643,6 +643,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.neu_einlesen:
         from .refresh import reread_by_name
         store, extractor = SupabaseStore(), build_extractor()
+        if args.neu_einlesen.strip().lower() == "nachtrag":  # alle neuen/geänderten Nachträge sofort
+            n = run_nachtrag(store, PoliteFetcher(), extractor, args.max_per_restaurant)
+            print(f"{n} Nachträge eingelesen", file=sys.stderr)
+            return 0
         if run_nachtrag(store, PoliteFetcher(), extractor, args.max_per_restaurant,
                         entries=nachtrag_by_name(args.neu_einlesen)):
             return 0  # neuer Nachtrag eben eingelesen, nicht doppelt auswerten
