@@ -89,6 +89,6 @@ def test_new_in_regions_filter():
         {"name": "Berlin", "lat": 52.52, "lng": 13.40, "radius_km": 22}])
     assert keep({"id": "osm-ovt-1", "lat": 48.168, "lng": 11.315, "checked_at": None})
     assert not keep({"id": "osm-ovt-2", "lat": 48.168, "lng": 11.315, "checked_at": "2026-12-14"})
-    assert not keep({"id": "osm-node-3", "lat": 48.168, "lng": 11.315, "checked_at": None})
+    assert keep({"id": "osm-node-3", "lat": 48.168, "lng": 11.315, "checked_at": None})  # z. B. aus der Websuche
     assert not keep({"id": "osm-ovt-4", "lat": 52.52, "lng": 13.40, "checked_at": None})
     assert keep({"id": "osm-ovt-5", "lat": 49.32, "lng": 8.41, "checked_at": None})

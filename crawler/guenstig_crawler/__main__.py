@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from datetime import date, datetime, timezone
@@ -633,9 +634,21 @@ def main(argv: list[str] | None = None) -> int:
                          "ungeprüft eintragen (kostenlos, ohne KI)")
     ap.add_argument("--overture-nur-zeigen", action="store_true",
                     help="mit --overture: nur anzeigen, nichts eintragen")
+    ap.add_argument("--websuche", default="",
+                    help="Fehlende Webseiten per Gemini-Google-Suche finden: 'alle', Regionen (Komma) oder "
+                         "'lat,lng,meter'; mit 'zeigen:' davor nur anzeigen")
+    ap.add_argument("--websuche-max", type=int, default=int(os.environ.get("WEBSUCHE_MAX", "1400")),
+                    help="höchstens so viele Gemini-Anfragen mit Suche (1.500/Tag kostenlos)")
     ap.add_argument("--statistik", action="store_true",
                     help="Zahlen zu gespeicherten Lokalen/Gerichten zeigen (kostenlos, ohne KI)")
     args = ap.parse_args(argv)
+    if args.websuche:
+        from .websuche import run as run_websuche
+        target = args.websuche.strip()
+        dry = target.lower().startswith("zeigen:")
+        run_websuche(SupabaseStore(), target.split(":", 1)[1] if dry else target, PoliteFetcher(),
+                     max_prompts=args.websuche_max, dry_run=dry)
+        return 0
     if args.overture:
         from .overture import import_overture
         import_overture(SupabaseStore(), args.overture, dry_run=args.overture_nur_zeigen)
