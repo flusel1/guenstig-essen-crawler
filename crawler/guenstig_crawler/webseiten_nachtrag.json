@@ -156,5 +156,72 @@
     "address": "Haardtstraße 1, 67117 Limburgerhof",
     "website": "https://istanbul-pizza-kebap-haus-limburgerhof.metro.rest/",
     "hinweis": "Schifferstadt-Suche 15.12.2026"
+  },
+  {
+    "id": "osm-node-5906716648",
+    "name": "Pula Kroatisches Restaurant",
+    "lat": 48.176282,
+    "lng": 11.229302,
+    "address": "Hubertusstraße 10d, 82256 Fürstenfeldbruck",
+    "website": "https://restaurant-pula.metro.rest/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026"
+  },
+  {
+    "id": "osm-node-410320954",
+    "name": "Backinsel Atakaya",
+    "lat": 48.206673,
+    "lng": 11.32721,
+    "address": "Hauptstraße 47, 82140 Olching",
+    "website": "https://backinsel-atakaya.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026"
+  },
+  {
+    "id": "osm-node-681875353",
+    "name": "Gelato Crema",
+    "lat": 48.192664,
+    "lng": 11.372539,
+    "address": "Augsburger Straße 2, 82194 Gröbenzell",
+    "phone": "+4908142504473",
+    "website": "https://gelatocrema.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026"
+  },
+  {
+    "id": "osm-node-6378711463",
+    "name": "pimm's un po' di tutto",
+    "lat": 48.119076,
+    "lng": 11.551188,
+    "address": "Thalkirchner Straße 126, 81371 München",
+    "phone": "+4989 54847482",
+    "website": "https://un-po-di-tutto-antipasti-verdure-restaurant-muenchen.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026"
+  },
+  {
+    "id": "osm-node-606964145",
+    "name": "Deluxe",
+    "lat": 48.159768,
+    "lng": 11.542261,
+    "address": "Dom-Pedro-Straße 26, 80637 München",
+    "website": "https://deluxe-burgerhaus-pizzeria.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026"
+  },
+  {
+    "id": "osm-node-7597836610",
+    "name": "Della Terra",
+    "lat": 48.194297,
+    "lng": 11.597055,
+    "address": "Margot-Kalinke-Straße 4, 80939 München",
+    "phone": "+4908931901543",
+    "website": "https://dellaterrapizzadonerimbiss.metro.rest/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026"
+  },
+  {
+    "id": "osm-node-303801051",
+    "name": "La Giara II",
+    "lat": 48.196821,
+    "lng": 11.545425,
+    "address": "Lerchenauer Str. 195, 80935 München",
+    "phone": "+49893514808",
+    "website": "https://trattoria-lagiara2.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (http://www.trattoria-lagiara.de/?La_Giara_II)"
   }
 ]
