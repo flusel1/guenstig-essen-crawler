@@ -108,8 +108,8 @@ def similar(a: str, b: str) -> bool:
     ta, tb = tokens(a) - GENERIC, tokens(b) - GENERIC
     if ta & tb:
         return True
-    na, nb = "".join(sorted(ta)), "".join(sorted(tb))  # z. B. "Bei-Ling" ~ "Beiling"
-    return bool(na and nb and len(min(na, nb, key=len)) >= 4 and (na in nb or nb in na))
+    # z. B. "Bei-Ling" ~ "Beiling": gleiche Buchstaben ohne Trennzeichen
+    return bool(ta and tb and "".join(sorted(ta)) == "".join(sorted(tb)))
 
 
 def in_region(lat: float, lng: float, regions: list[dict]) -> str:
@@ -135,7 +135,7 @@ def match(cand: dict, places: list[dict]) -> tuple[dict | None, str]:
     return None, ""
 
 
-def decide(cand: dict, place: dict | None, prices: dict) -> tuple[str, dict | None]:
+def decide(cand: dict, place: dict | None, prices: dict, checked: bool = True) -> tuple[str, dict | None]:
     """(Ergebnis-Text, Nachtrag-Eintrag oder None)."""
     url = cand["url"]
     if place is None:
@@ -146,6 +146,8 @@ def decide(cand: dict, place: dict | None, prices: dict) -> tuple[str, dict | No
     has_dishes = any(p >= 6 for p in prices.get(place["id"], []))
     if own and has_dishes:
         return f"hat schon eine Webseite mit Gerichten ({own}), bleibt", None
+    if own and not checked:  # eigene Webseite erst einmal selbst lesen lassen
+        return f"eigene Webseite noch nicht gelesen ({own}), bleibt vorerst", None
     entry = {"id": place["id"], "name": place["name"], "lat": round(place["lat"], 6),
              "lng": round(place["lng"], 6)}
     addr = place.get("address") or cand.get("address")
@@ -209,12 +211,16 @@ def run(store, fetcher, urls: list[str] | None = None, osm_fetch=None, out=sys.s
                 places += osm or []
                 place, why = match(cand, places)
                 prices = store.dish_prices([place["id"]]) if place else {}
+                checked = True
+                if place and place.get("in_db"):
+                    row = store.known_restaurants([place["id"]]).get(place["id"], {})
+                    checked = bool(row.get("checked_at"))
                 if place is None and osm is None:
                     res, entry = "OpenStreetMap gestört, nicht entschieden", None
                 elif place and place["id"] in taken:
                     res, entry = f"Lokal {place['id']} schon von anderer Seite belegt", None
                 else:
-                    res, entry = decide(cand, place, prices)
+                    res, entry = decide(cand, place, prices, checked)
                 if entry:
                     taken.add(entry["id"])
                     proposals.append(entry)

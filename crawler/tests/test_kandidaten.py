@@ -68,6 +68,9 @@ class Store:
     def dish_prices(self, ids):
         return {i: self.prices[i] for i in ids if i in self.prices}
 
+    def known_restaurants(self, ids):
+        return {r["id"]: r for r in self.db if r["id"] in ids}
+
 
 def run(store, pages, osm):
     out = io.StringIO()
@@ -95,7 +98,7 @@ def test_run_db_zwilling_vor_osm_und_webseite_mit_gerichten_bleibt(monkeypatch):
     monkeypatch.setattr("guenstig_crawler.osm.EXTRA_WEBSITES", {})
     osm = [{"id": "osm-node-1", "name": "Pula", "lat": 48.17625, "lng": 11.22925, "website": ""}]
     db = [{"id": "osm-ovt-x", "name": "Restaurant Pula", "lat": 48.1762, "lng": 11.2292,
-           "website": "https://pula-alt.de"}]
+           "website": "https://pula-alt.de", "checked_at": "2026-12-01"}]
     res, _ = run(Store(db), {"https://restaurant-pula.metro.rest/": PULA}, osm)
     assert res[0]["id"] == "osm-ovt-x" and "alte Webseite ohne Gerichte" in res[0]["hinweis"]
     res, text = run(Store(db, {"osm-ovt-x": [9.5]}), {"https://restaurant-pula.metro.rest/": PULA}, osm)
@@ -135,3 +138,16 @@ def test_osm_kreis_wird_wiederverwendet_und_stoerung_entscheidet_nichts(monkeypa
 
 def test_allerweltswort_kebab_reicht_nicht():
     assert not k.similar("Moosfelder Döner Kebab-Grill", "Döner & Kebab")
+
+
+def test_ungelesene_eigene_webseite_bleibt(monkeypatch):
+    monkeypatch.setattr("guenstig_crawler.osm.EXTRA_WEBSITES", {})
+    db = [{"id": "osm-ovt-x", "name": "Restaurant Pula", "lat": 48.1762, "lng": 11.2292,
+           "website": "https://pula-alt.de", "checked_at": None}]
+    res, text = run(Store(db), {"https://restaurant-pula.metro.rest/": PULA}, [])
+    assert res == [] and "noch nicht gelesen" in text
+
+
+def test_kein_zufallstreffer_ueber_wortgrenzen():
+    assert not k.similar("Etna Trattoria Bar Grill & More", "T.tang Vietnam Restaurant")
+    assert k.similar("Bei-Ling", "Beiling")
