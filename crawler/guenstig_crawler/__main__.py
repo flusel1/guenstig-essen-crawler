@@ -641,6 +641,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="Google-Kennungen suchen: höchstens so viele Essentials-Abrufe (10.000/Monat frei)")
     ap.add_argument("--place-ids-pro", type=int, default=60,
                     help="höchstens so viele Namensprüfungen (Place Details Pro, 5.000/Monat frei)")
+    ap.add_argument("--place-ids-suche-pro", type=int, default=30,
+                    help="höchstens so viele Ersatz-Suchen wie in der App (Text Search Pro, 5.000/Monat frei)")
     ap.add_argument("--place-ids-minuten", type=float, default=20, help="Zeitlimit für die Google-Kennungen")
     ap.add_argument("--place-ids-einmalig", action="store_true",
                     help="großer Einmal-Lauf: auch wenn heute schon gesucht wurde")
@@ -656,7 +658,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.place_ids_vergleich:
             place_ids.compare(SupabaseStore(), key, args.place_ids_vergleich)
         else:
-            place_ids.run(SupabaseStore(), key, args.place_ids, args.place_ids_pro,
+            place_ids.run(SupabaseStore(), key, args.place_ids, args.place_ids_pro, args.place_ids_suche_pro,
                           minutes=args.place_ids_minuten, once_a_day=not args.place_ids_einmalig)
         return 0
     if args.overture:

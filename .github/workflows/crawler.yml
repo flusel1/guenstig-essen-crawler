@@ -172,7 +172,7 @@ jobs:
         if: ${{ github.event.inputs.google_alle == 'true' && env.GOOGLE_PLACES_KEY != '' }}
         timeout-minutes: 300
         working-directory: crawler
-        run: python -m guenstig_crawler --place-ids 9500 --place-ids-pro 1500 --place-ids-minuten 280 --place-ids-einmalig
+        run: python -m guenstig_crawler --place-ids 9500 --place-ids-pro 1500 --place-ids-suche-pro 1500 --place-ids-minuten 280 --place-ids-einmalig
 
       - name: Ort prüfen
         if: ${{ github.event.inputs.pruef_ort != '' && github.event.inputs.pruef_ort != null }}
@@ -293,7 +293,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 25
         working-directory: crawler
-        run: python -m guenstig_crawler --place-ids 250 --place-ids-pro 60
+        run: python -m guenstig_crawler --place-ids 250 --place-ids-pro 60 --place-ids-suche-pro 30
 
       - name: Öffnungszeiten-Nachtrag (bezahlte Gemini-KI mit Kostendeckel)
         if: ${{ github.event.inputs.hours_max_cost_usd != '' && github.event.inputs.hours_max_cost_usd != null }}

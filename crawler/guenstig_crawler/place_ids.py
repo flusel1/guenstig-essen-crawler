@@ -158,8 +158,9 @@ class PlacesClient:
     """Zählt die Aufrufe, die etwas kosten könnten (Essentials, Pro)."""
 
     def __init__(self, key: str, session: requests.Session | None = None,
-                 max_essentials: int = 250, max_pro: int = 60):
+                 max_essentials: int = 250, max_pro: int = 60, max_search_pro: int = 0):
         self.key = key
+        self.max_search_pro = max_search_pro
         self.session = session or requests.Session()
         self.max_essentials, self.max_pro = max_essentials, max_pro
         self.calls = {"suche": 0, "essentials": 0, "pro": 0, "id_pruefung": 0, "suche_pro": 0}
@@ -252,6 +253,11 @@ def find_place_id(r: dict, g: PlacesClient) -> str:
             raise NeedsMoreBudget()
         if names_match(name_tokens(r["name"]), name_tokens(g.display_name(pid))):
             return pid
+    # Nichts sicher gefunden: zum Schluss der bisherige Weg der App
+    # (Text Search Pro mit Namen und Typen, 5.000 im Monat frei). Im Test
+    # (15.12., 50 Lokale) fand er 4 Lokale, die der neue Weg nicht fand.
+    if g.calls["suche_pro"] < g.max_search_pro:
+        return pick_place_id(r["name"], g.search_pro(r)) or ""
     return ""
 
 
@@ -267,7 +273,7 @@ def due(row: dict, now: datetime) -> bool:
     return now - when > timedelta(days=REFRESH_ID_DAYS)
 
 
-def run(store, key: str, max_essentials: int = 250, max_pro: int = 60,
+def run(store, key: str, max_essentials: int = 250, max_pro: int = 60, max_search_pro: int = 30,
         minutes: float = 20, session: requests.Session | None = None,
         once_a_day: bool = True) -> dict:
     now = datetime.now(timezone.utc)
@@ -282,7 +288,8 @@ def run(store, key: str, max_essentials: int = 250, max_pro: int = 60,
     rows = [r for r in all_rows if due(r, now)]
     # Noch nie gesucht zuerst, dann die ältesten
     rows.sort(key=lambda r: (r.get("google_checked_at") is not None, str(r.get("google_checked_at") or "")))
-    g = PlacesClient(key, session=session, max_essentials=max_essentials, max_pro=max_pro)
+    g = PlacesClient(key, session=session, max_essentials=max_essentials, max_pro=max_pro,
+                     max_search_pro=max_search_pro)
     stats = {"faellig": len(rows), "gefunden": 0, "kein_treffer": 0, "erneuert": 0, "offen": 0}
     deadline = time.monotonic() + minutes * 60
     for i, r in enumerate(rows):

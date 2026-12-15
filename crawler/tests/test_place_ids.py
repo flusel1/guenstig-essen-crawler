@@ -158,3 +158,12 @@ def test_compare_prints_both(capsys):
     res = pi.compare(st, "k", n=5, session=g)
     assert res == [{"id": "r1", "neu": "A", "app": "A"}]
     assert "1 von 1 gleich" in capsys.readouterr().err
+
+
+def test_fallback_to_app_search_when_new_way_finds_nothing():
+    far = place(lat=48.20)  # zu weit für den neuen Weg
+    g = FakeGoogle(["A"], {"A": {**far, "displayName": {"text": "Ariana Pizza Haus"}}})
+    assert pi.find_place_id(R, client(g)) == ""  # ohne Ersatz-Suche
+    c = client(g, max_search_pro=1)
+    assert pi.find_place_id(R, c) == "A" and c.calls["suche_pro"] == 1
+    assert pi.find_place_id(R, c) == ""  # Grenze erreicht
