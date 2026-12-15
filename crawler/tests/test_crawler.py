@@ -300,3 +300,21 @@ def test_unreadable_pdf_text_keeps_dishes():
     from guenstig_crawler.extract import drop_invented
     assert len(drop_invented([{"name": "Schnitzel", "price": 9.9}], "\x01\x02 ##?? qqqq " * 100)) == 1
     assert not drop_invented([{"name": "Pizza mit Salami", "price": 9}], "Cola mit Eis 3,00 " * 30)
+
+
+def test_fix_encoding_utf8_without_charset():
+    """Fall Nemo Schifferstadt: Server schickt kein charset, Seite ist UTF-8."""
+    import requests
+    from guenstig_crawler.fetch import fix_encoding, price_lines
+    r = requests.Response()
+    r._content = "Die Margherita\n10€\nGroßer Salat 9 €".encode("utf-8")
+    r.headers["Content-Type"] = "text/html"
+    r.encoding = "ISO-8859-1"
+    fix_encoding(r)
+    assert "10€" in r.text and price_lines(r.text)
+    r2 = requests.Response()
+    r2._content = "Schnitzel 12,50 €".encode("cp1252")
+    r2.headers["Content-Type"] = "text/html"
+    r2.encoding = "ISO-8859-1"
+    fix_encoding(r2)  # kein gültiges UTF-8: unverändert lassen
+    assert r2.encoding == "ISO-8859-1"

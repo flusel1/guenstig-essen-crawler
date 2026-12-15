@@ -129,7 +129,21 @@ class PoliteFetcher:
             return None
         if r.status_code != 200 or len(r.content) > MAX_BYTES:
             return None
+        fix_encoding(r)
         return r
+
+
+def fix_encoding(r) -> None:
+    """Ohne charset im Header raten requests ISO-8859-1; viele Seiten sind aber UTF-8.
+    Dann wird aus "€" ein "â¬" und keine Preiszeile erkannt (Fall Nemo Schifferstadt)."""
+    ctype = (r.headers.get("Content-Type") or "").lower()
+    if "charset" in ctype or "text" not in ctype:
+        return
+    try:
+        r.content.decode("utf-8")
+        r.encoding = "utf-8"
+    except UnicodeDecodeError:
+        pass
 
 
 def site_key(website: str) -> str:
