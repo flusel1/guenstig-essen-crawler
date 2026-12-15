@@ -46,7 +46,8 @@ MORE_JUNK = ("speisekarte", "lieferservice.", "pizza.de", "foodpanda", "just-eat
              "marktguru", "uber.com", "order.store", "lieferheld", "gastroguide", "restaurant-kritik",
              "tischreservierung", "resmio", "bookatable", "zenchef", "dinnerbooking", "eat.ch")
 
-PROMPT = """Suche mit Google für jedes der folgenden Lokale die EIGENE Webseite des Lokals.
+PROMPT = """Benutze für JEDES der folgenden Lokale die Google-Suche (Name + Ort) und finde die
+EIGENE Webseite des Lokals. Antworte nicht aus dem Gedächtnis.
 Erlaubt sind auch Seiten auf Homepage-Baukästen (z. B. jimdo, wix, wordpress, webnode,
 site123, metro.rest, eatbu, business.site, ionos, strato, one.com, godaddy).
 NICHT erlaubt sind Portale, Verzeichnisse, Lieferdienste, Bewertungs- und Reservierungsseiten
@@ -134,6 +135,53 @@ def address_parts(p: dict) -> list[str]:
     if p.get("town"):
         parts.append(_norm(p["town"]))
     return [x for x in parts if x]
+
+
+def name_on_page(p: dict, text: str) -> bool:
+    compact = re.sub(r"[^a-z0-9]", "", text)
+    name_tokens = [t for t in tokens(p["name"]) if len(t) >= 4] or list(tokens(p["name"]))
+    return bool(name_tokens) and any(t in text or t in compact for t in name_tokens)
+
+
+def address_on_page(p: dict, text: str) -> bool:
+    compact = re.sub(r"[^a-z0-9]", "", text)
+    parts = address_parts(p)
+    return not parts or any(x in text or re.sub(r"[^a-z0-9]", "", x) in compact for x in parts)
+
+
+def contact_links(html: str, base: str) -> list[str]:
+    """Impressum/Kontakt-Unterseiten (dort steht die Adresse oft statt auf der Startseite)."""
+    from urllib.parse import urljoin, urlparse
+    soup = BeautifulSoup(html, "html.parser")
+    host = urlparse(base).netloc
+    out = []
+    for a in soup.find_all("a", href=True):
+        label = _norm(a.get_text(" ") + " " + a["href"])
+        if any(k in label for k in ("impressum", "kontakt", "contact", "anfahrt", "imprint")):
+            u = urljoin(base, a["href"])
+            if urlparse(u).netloc == host and u not in out:
+                out.append(u)
+    return out[:2]
+
+
+def check_site(p: dict, url: str, fetcher) -> str:
+    """'' = passt, sonst der Grund fürs Verwerfen."""
+    r = fetcher.get(url)
+    if r is None:
+        return "nicht erreichbar"
+    text = page_text(r.text)
+    pages = [text]
+    if not (name_on_page(p, text) and address_on_page(p, text)):
+        for link in contact_links(r.text, url):
+            sub = fetcher.get(link)
+            if sub is not None:
+                pages.append(page_text(sub.text))
+    whole = " ".join(pages)
+    if not name_on_page(p, whole):
+        return "Name nicht auf der Seite"
+    if not address_on_page(p, whole):
+        return "Adresse nicht auf der Seite"
+    return ""
 
 
 def page_fits(p: dict, html: str) -> bool:
@@ -276,10 +324,10 @@ def run(store, target: str, fetcher, searcher=None, osm_fetch=None, max_prompts:
                 continue
             p = group[nr - 1]
             checked += 1
-            r = fetcher.get(url)
-            if r is None or not page_fits(p, r.text):
+            why = check_site(p, url, fetcher)
+            if why:
                 rejected += 1
-                print(f"   verworfen: {p['name']} ({p.get('address', '')}) -> {url}", file=out)
+                print(f"   verworfen ({why}): {p['name']} ({p.get('address', '')}) -> {url}", file=out)
                 continue
             hits.append(p | {"website": url})
         if (i // BATCH) % 20 == 0:

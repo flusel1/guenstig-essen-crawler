@@ -77,7 +77,7 @@ def test_run_sucht_nur_lokale_ohne_webseite_und_speichert_gepruefte(monkeypatch)
     assert s.asked == [["Pizzeria Roma", "Döner Olching"]]
     assert [r["id"] for r in res] == ["osm-node-1"]
     assert store.saved[0]["website"] == "https://pizza-roma-olching.de/" and store.saved[0]["id"] == "osm-node-1"
-    assert "verworfen: Döner Olching" in out.getvalue()
+    assert "verworfen (Name nicht auf der Seite): Döner Olching" in out.getvalue()
 
 
 def test_zeigen_speichert_nichts_und_deckel(monkeypatch):
@@ -87,3 +87,10 @@ def test_zeigen_speichert_nichts_und_deckel(monkeypatch):
     w.run(store, "48.2,11.33,500", Fetcher({}), searcher=s, osm_fetch=lambda *a: osm, max_prompts=2,
           dry_run=True, out=out)
     assert s.prompts == 2 and store.saved == [] and "Deckel erreicht" in out.getvalue()
+
+
+def test_adresse_im_impressum():
+    pages = {"https://roma.de/": '<title>Pizzeria Roma</title><a href="/impressum">Impressum</a>',
+             "https://roma.de/impressum": "Pizzeria Roma GmbH, Hauptstraße 5, 82140 Olching"}
+    assert w.check_site(P, "https://roma.de/", Fetcher(pages)) == ""
+    assert w.check_site(P, "https://weg.de/", Fetcher(pages)) == "nicht erreichbar"
