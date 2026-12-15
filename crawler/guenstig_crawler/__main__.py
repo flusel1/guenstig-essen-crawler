@@ -648,6 +648,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.statistik:
         from .refresh import selection_stats
+        from .uebersicht import run as uebersicht
+        try:
+            uebersicht(SupabaseStore())
+        except RuntimeError as e:
+            print(f"Übersicht nicht möglich: {e}", file=sys.stderr)
         stats = selection_stats(SupabaseStore().restaurants_for_refresh())
         print(f"Statistik: {stats}", file=sys.stderr)
         try:
