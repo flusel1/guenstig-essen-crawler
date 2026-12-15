@@ -3,6 +3,9 @@ name: Speisekarten-Crawler
 on:
   schedule:
     - cron: "15 8 * * *"  # täglich 9:15 Uhr (Winterzeit), kurz nach dem Zurücksetzen des Gemini-Gratiskontingents
+    # Zweiter Lauf als Reserve: GitHub lässt geplante Läufe manchmal ausfallen (15.12. kam keiner).
+    # Doppelte Arbeit gibt es nicht, aufgefrischt wird nur, was fällig ist.
+    - cron: "40 15 * * *"
   workflow_dispatch:
     inputs:
       limit:
@@ -224,13 +227,14 @@ jobs:
         working-directory: crawler
         run: python -m guenstig_crawler --supabase --limit ${{ github.event.inputs.limit || '80' }} ${{ github.event.inputs.forget_empty_since != '' && format('--forget-empty-since {0}', github.event.inputs.forget_empty_since) || '' }}
 
-      # Alle gespeicherten Lokale auffrischen: 12 Webseiten gleichzeitig abrufen,
+      # Alle gespeicherten Lokale auffrischen: 32 Webseiten gleichzeitig abrufen (öffentliches
+      # Repo, Minuten kostenlos), damit Gerichte höchstens 2 Tage alt sind,
       # mit dem letzten Stand vergleichen, die KI nur bei geänderten Preisen fragen.
       - name: Speisekarten auffrischen
         if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && (github.event.inputs.auswahl_bezahlt_usd || '') == '' && (github.event.inputs.uebersetzen_bezahlt_usd || '') == '' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.zeiten_12h || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && (github.event.inputs.overture || '') == '' && (github.event.inputs.overture_bezahlt_usd || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && (github.event.inputs.leere_bezahlt_usd || '') == '' && github.event.inputs.hours_max_cost_usd == '' && github.event.inputs.nur_ketten != 'true' && (env.GEMINI_API_KEY != '' || env.GROQ_API_KEY != '') && env.SUPABASE_URL != '' }}
         continue-on-error: true
         working-directory: crawler
-        run: python -m guenstig_crawler --refresh --workers 12 --refresh-minutes 30 ${{ github.event.inputs.leere_neu_pruefen != '' && format('--recheck-empty "{0}"', github.event.inputs.leere_neu_pruefen) || '' }} ${{ github.event.inputs.leere_alle_neu_abrufen == 'true' && '--recheck-all-empty' || '' }}
+        run: python -m guenstig_crawler --refresh --workers 32 --refresh-minutes 150 --refresh-ai-calls 800 ${{ github.event.inputs.leere_neu_pruefen != '' && format('--recheck-empty "{0}"', github.event.inputs.leere_neu_pruefen) || '' }} ${{ github.event.inputs.leere_alle_neu_abrufen == 'true' && '--recheck-all-empty' || '' }}
 
       # Öffnungszeiten von den Webseiten nachtragen, wo OpenStreetMap keine kennt.
       # Nur Groq (kostenlos), damit das Gemini-Kontingent für Speisekarten bleibt.
