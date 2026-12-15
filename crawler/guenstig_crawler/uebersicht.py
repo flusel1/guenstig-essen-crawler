@@ -67,6 +67,49 @@ def build_overview(restaurants: list[dict], dishes: list[dict], regions: list[di
     return {"gesamt": total, "regionen": dict(sorted(out.items(), key=lambda kv: -kv[1]["lokale"]))}
 
 
+def freshness(restaurants: list[dict], dishes: list[dict], now: float | None = None) -> dict:
+    """Wie alt sind die Gerichte? Zählt Lokale mit Gerichten nach dem letzten
+    Abruf (checked_at): Ziel ist höchstens 2 Tage, bei Angeboten höchstens 1 Tag.
+    Ketten-Wochenkarten (eigener Schritt) und Lokale ohne Webseite zählen extra."""
+    from datetime import datetime
+    import time
+
+    now = time.time() if now is None else now
+    offers: set[str] = set()
+    has: set[str] = set()
+    for d in dishes:
+        has.add(d["restaurant_id"])
+        if d.get("special") or d.get("days") or d.get("valid_from") or d.get("valid_to") or d.get("time_from"):
+            offers.add(d["restaurant_id"])
+    out = {"mit_gerichten": 0, "bis_1_tag": 0, "bis_2_tage": 0, "aelter_2_tage": 0,
+           "aelter_4_tage": 0, "angebote_aelter_1_tag": 0, "nie_geprueft": 0,
+           "ohne_webseite_oder_kette": 0}
+    from .refresh import is_chain_site
+    for r in restaurants:
+        if r["id"] not in has:
+            continue
+        out["mit_gerichten"] += 1
+        web = (r.get("website") or "").strip()
+        if not web or is_chain_site(web):
+            out["ohne_webseite_oder_kette"] += 1
+            continue
+        c = r.get("checked_at")
+        if not c:
+            out["nie_geprueft"] += 1
+            out["aelter_2_tage"] += 1
+            continue
+        days = (now - datetime.fromisoformat(c).timestamp()) / 86400
+        if days <= 1:
+            out["bis_1_tag"] += 1
+        elif days <= 2:
+            out["bis_2_tage"] += 1
+        else:
+            out["aelter_2_tage"] += 1
+        out["aelter_4_tage"] += days > 4
+        out["angebote_aelter_1_tag"] += r["id"] in offers and days > 1
+    return out
+
+
 def estimate_mb(rows_bytes: int, row_count: int) -> float:
     """Grobe Schätzung des Platzes in Postgres: JSON-Größe der Daten plus
     etwa 40 Byte Verwaltung je Zeile, mal 1,5 für Indizes und Reserve."""
@@ -111,6 +154,7 @@ def run(store) -> dict:
     ov = build_overview(restaurants, dishes, regions)
     extra = {"webseite_noch_nicht_gelesen": sum(1 for r in restaurants
                                                if (r.get("website") or "").strip() and not r.get("checked_at")),
-             "app_gebiete": len(areas)}
+             "app_gebiete": len(areas),
+             "aktualitaet": freshness(restaurants, dishes)}
     print_overview(ov, size, extra)
     return ov

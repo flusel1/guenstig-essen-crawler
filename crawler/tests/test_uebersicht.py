@@ -38,3 +38,24 @@ def test_print_and_estimate(capsys):
     err = capsys.readouterr().err
     assert "GESAMT" in err and "von 500 MB" in err and "UEBERSICHT_JSON" in err
     assert round(ub.estimate_mb(1_000_000, 1000), 2) == 1.56
+
+
+def test_freshness_counts_age_of_dishes():
+    from datetime import datetime, timezone
+    now = datetime(2026, 12, 16, 12, tzinfo=timezone.utc).timestamp()
+    rs = [
+        {"id": "a", "website": "https://a.de", "checked_at": "2026-12-16T09:00:00+00:00"},  # frisch
+        {"id": "b", "website": "https://b.de", "checked_at": "2026-12-15T00:00:00+00:00"},  # 1,5 Tage
+        {"id": "c", "website": "https://c.de", "checked_at": "2026-12-11T00:00:00+00:00"},  # 5,5 Tage
+        {"id": "d", "website": "https://d.de", "checked_at": None},
+        {"id": "e", "website": "", "checked_at": None},  # ohne Webseite
+        {"id": "f", "website": "https://f.de", "checked_at": "2026-12-01T00:00:00+00:00"},  # keine Gerichte
+    ]
+    ds = [{"restaurant_id": "a"}, {"restaurant_id": "b", "days": "Mo-Fr"},
+          {"restaurant_id": "c"}, {"restaurant_id": "d"}, {"restaurant_id": "e"}]
+    f = ub.freshness(rs, ds, now)
+    assert f["mit_gerichten"] == 5
+    assert (f["bis_1_tag"], f["bis_2_tage"], f["aelter_2_tage"]) == (1, 1, 2)
+    assert f["aelter_4_tage"] == 1 and f["nie_geprueft"] == 1
+    assert f["angebote_aelter_1_tag"] == 1
+    assert f["ohne_webseite_oder_kette"] == 1
