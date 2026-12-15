@@ -61,3 +61,21 @@ def test_db_report_zaehlt_und_filtert_umkreis():
     text = out.getvalue()
     assert "1 davon noch nie geprüft" in text
     assert '"id":"a"' in text and '"id":"e"' not in text
+
+
+def test_report_adds_db_only_rows_and_survives_overpass(monkeypatch):
+    def broken(*a):
+        raise RuntimeError("kein Server")
+    monkeypatch.setattr(pruef_ort, "fetch_restaurants", broken)
+    monkeypatch.setattr(pruef_ort, "EXTRA_WEBSITES", {})
+
+    class Store(FakeStore):
+        def restaurants_near(self, lat, lng, radius_m):
+            return [{"id": "osm-ovt-1", "name": "Nemo", "lat": 49.3856, "lng": 8.3917,
+                     "website": "https://x.de"},
+                    {"id": "osm-ovt-2", "name": "Weit weg", "lat": 49.5, "lng": 8.6, "website": ""}]
+    out = io.StringIO()
+    rows = pruef_ort.report(49.3856, 8.3762, 5000, Store(), out=out)
+    assert [r["name"] for r in rows] == ["Nemo"]
+    assert rows[0]["status"] == "noch nicht geprüft"
+    assert "https://x.de" in out.getvalue()

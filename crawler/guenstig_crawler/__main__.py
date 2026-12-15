@@ -210,6 +210,16 @@ def import_json(store: SupabaseStore, path: Path, max_per_restaurant: int) -> in
     return count
 
 
+def nachtrag_by_name(text: str, entries: dict | None = None) -> dict:
+    """Einträge aus webseiten_nachtrag.json, deren Name den Text enthält. So kann
+    "neu einlesen" ein frisch nachgetragenes Lokal sofort holen, statt bis zum
+    nächsten täglichen Lauf zu warten (Fall FLORI Eichenau, 14.12.2026)."""
+    entries = EXTRA_WEBSITES if entries is None else entries
+    needle = " ".join(text.lower().split())
+    return {rid: e for rid, e in entries.items()
+            if needle and needle in " ".join(str(e.get("name", "")).lower().split())}
+
+
 def run_nachtrag(store: SupabaseStore, fetcher: PoliteFetcher, extractor,
                  max_per_restaurant: int, entries: dict | None = None) -> int:
     """Lokale aus webseiten_nachtrag.json, die noch nie ausgewertet wurden,
@@ -220,13 +230,15 @@ def run_nachtrag(store: SupabaseStore, fetcher: PoliteFetcher, extractor,
     known = store.known_restaurants(list(entries))
     saved = 0
     for rid, e in entries.items():
-        if (known.get(rid) or {}).get("checked_at"):
-            continue
+        k = known.get(rid) or {}
+        if k.get("checked_at") and (k.get("website") or e["website"]) == e["website"]:
+            continue  # schon mit dieser Webseite eingelesen (neue/geänderte Webseite: neu holen)
         if chain_key({"name": e.get("name", ""), "brand": e.get("kette", "")}):
             continue  # Kettenfiliale: bekommt die Karte in run_chains
         r = {"id": rid, "name": e["name"], "lat": e["lat"], "lng": e["lng"],
              "address": e.get("address", ""), "phone": e.get("phone", ""),
-             "website": e["website"], "hours": parse_opening_hours(e.get("opening_hours", ""))}
+             "website": e["website"],
+             "hours": parse_opening_hours(e.get("opening_hours", "")) or k.get("hours")}
         print(f"Nachtrag: {r['name']} – {r['website']}", file=sys.stderr)
         try:
             prints, dishes, _ = crawl_restaurant(r, fetcher, extractor, {})
@@ -603,6 +615,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="Alle Lokale ohne Gerichte bald neu abrufen, Fingerabdruck behalten (KI nur bei neuen Preisen)")
     ap.add_argument("--paid-usd", type=float, default=0,
                     help="Auffrischen mit bezahlter Gemini-KI bis zu diesem Kostendeckel (US-Dollar)")
+    ap.add_argument("--nur-neue-overture", default="",
+                    help="mit --refresh: nur noch nie gelesene Overture-Lokale in diesen Regionen (Komma-getrennt)")
     ap.add_argument("--only-rerun", action="store_true",
                     help="beim Auffrischen nur Lokale mit alter 10er-Auswahl neu auswerten")
     ap.add_argument("--refresh-minutes", type=float, default=30, help="Zeitlimit fürs Auffrischen")
@@ -614,12 +628,29 @@ def main(argv: list[str] | None = None) -> int:
                     help="Lokale mit diesem Namen in Supabase zeigen, samt Gerichten (kostenlos, ohne KI)")
     ap.add_argument("--neu-einlesen", default="",
                     help="Lokale mit diesem Namen sofort komplett neu auswerten (kostenlos über Groq/Gemini-Gratis)")
+    ap.add_argument("--overture", default="",
+                    help="'alle', Regionsname oder 'lat,lng,meter': fehlende Lokale aus Overture Maps "
+                         "ungeprüft eintragen (kostenlos, ohne KI)")
+    ap.add_argument("--overture-nur-zeigen", action="store_true",
+                    help="mit --overture: nur anzeigen, nichts eintragen")
     ap.add_argument("--statistik", action="store_true",
                     help="Zahlen zu gespeicherten Lokalen/Gerichten zeigen (kostenlos, ohne KI)")
     args = ap.parse_args(argv)
+    if args.overture:
+        from .overture import import_overture
+        import_overture(SupabaseStore(), args.overture, dry_run=args.overture_nur_zeigen)
+        return 0
     if args.neu_einlesen:
         from .refresh import reread_by_name
-        reread_by_name(SupabaseStore(), build_extractor(), args.neu_einlesen)
+        store, extractor = SupabaseStore(), build_extractor()
+        if args.neu_einlesen.strip().lower() == "nachtrag":  # alle neuen/geänderten Nachträge sofort
+            n = run_nachtrag(store, PoliteFetcher(), extractor, args.max_per_restaurant)
+            print(f"{n} Nachträge eingelesen", file=sys.stderr)
+            return 0
+        if run_nachtrag(store, PoliteFetcher(), extractor, args.max_per_restaurant,
+                        entries=nachtrag_by_name(args.neu_einlesen)):
+            return 0  # neuer Nachtrag eben eingelesen, nicht doppelt auswerten
+        reread_by_name(store, extractor, args.neu_einlesen)
         return 0
     if args.statistik:
         from .refresh import selection_stats
@@ -636,7 +667,7 @@ def main(argv: list[str] | None = None) -> int:
         store = SupabaseStore()
         rows = store.find_by_name(args.suche_name)
         for r in rows:
-            print(f"{r['name']} | {r['address']} | {r['lat']:.5f},{r['lng']:.5f} | {r['website']} | "
+            print(f"{r['name']} [{r['id']}] | {r['address']} | {r['lat']:.5f},{r['lng']:.5f} | {r['website']} | "
                   f"geprüft {r['checked_at']} | Seiten {list((r.get('fingerprint') or {}))}", file=sys.stderr)
             print(f"     Öffnungszeiten OSM: {r.get('hours') or 'unbekannt'} | Webseite: {r.get('web_hours')}",
                   file=sys.stderr)
@@ -663,12 +694,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.pruef_ort:
         from .pruef_ort import report
         parts = [float(x) for x in args.pruef_ort.split(",")]
-        lat, lng = parts[0], parts[1]
-        radius = int(parts[2]) if len(parts) > 2 else 1500
+        radius = min(int(parts[2]) if len(parts) > 2 else 1500, 10000)  # optional: Radius in m
         store = SupabaseStore()
-        report(lat, lng, radius, store)
+        report(parts[0], parts[1], radius, store)
         from .pruef_ort import db_report
-        db_report(lat, lng, radius, store)
+        db_report(parts[0], parts[1], radius, store)
         return 0
     if args.test_url:
         fetcher, extractor = PoliteFetcher(), build_extractor()
@@ -714,18 +744,22 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{n} Lokale ohne Gerichte werden bald neu abgerufen (KI nur bei neuen Preisen)",
                   file=sys.stderr)
         from .refresh import run_refresh
+        keep = None
+        if args.nur_neue_overture:
+            from .overture import new_in_regions
+            keep = new_in_regions(args.nur_neue_overture, SupabaseStore().regions())
         extractor = build_extractor()
         if args.paid_usd:
             from .extract import GeminiExtractor
             extractor = CostCapped(GeminiExtractor(), args.paid_usd)
             print(f"Bezahlte Gemini-KI, Kostendeckel {args.paid_usd:.2f} $", file=sys.stderr)
-            if not args.only_rerun:
+            if not args.only_rerun and not args.nur_neue_overture:
                 n = run_nachtrag(SupabaseStore(), PoliteFetcher(), extractor, args.max_per_restaurant)
                 print(f"Webseiten-Nachtrag: {n} Lokale neu", file=sys.stderr)
         run_refresh(SupabaseStore(), extractor, workers=args.workers,
                     max_minutes=args.refresh_minutes, max_ai_calls=args.refresh_ai_calls,
                     max_per_restaurant=args.max_per_restaurant, stop_without_ai=bool(args.paid_usd),
-                    only_rerun=args.only_rerun)
+                    only_rerun=args.only_rerun, keep=keep)
         if args.paid_usd:
             print(f"Kosten ca. {extractor.cost_usd:.2f} $", file=sys.stderr)
         return 0

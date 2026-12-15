@@ -38,7 +38,8 @@ CHAINS = {
 }
 
 
-# Lokale, deren Webseite in OpenStreetMap fehlt, mit der richtigen Webseite.
+# Lokale, deren Webseite in OpenStreetMap fehlt oder falsch/tot ist, mit der
+# richtigen Webseite (der Eintrag hier gewinnt immer).
 # Eintrag: {"id": "osm-node-123", "name": ..., "lat": ..., "lng": ..., "website": ...}
 # Die id steht bei "Ort prüfen" in eckigen Klammern. Fehlt das Lokal in OSM ganz,
 # eine eigene id "osm-manuell-<name>" wählen (Koordinaten über die Namenssuche
@@ -93,7 +94,7 @@ def element_to_restaurant(el: dict) -> dict | None:
     raw_hours = tags.get("opening_hours", "")
     website = tags.get("website") or tags.get("contact:website") or tags.get("brand:website") or ""
     rid = f"osm-{el['type']}-{el['id']}"
-    if not website and rid in EXTRA_WEBSITES:
+    if rid in EXTRA_WEBSITES:  # von Hand geprüft: gewinnt auch gegen eine tote OSM-Webseite
         website = EXTRA_WEBSITES[rid]["website"]
     chain = chain_key(tags)
     if chain and not website:

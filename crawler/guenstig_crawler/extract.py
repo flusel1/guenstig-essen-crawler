@@ -5,6 +5,7 @@ import base64
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -432,16 +433,33 @@ GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
 GROQ_MAX_CHARS = 10_000  # Free-Plan: 8.000 Tokens pro Minute, deshalb kürzer
 
 
-def pdf_to_text(data: bytes) -> str:
-    """Text aus einer PDF-Speisekarte holen (für KIs ohne PDF-Unterstützung)."""
-    import io
+PDF_TEXT_TIMEOUT_S = 60  # manche kaputte PDFs lassen pypdf endlos rechnen (Lauf hing 14.12.2026)
+_PDF_SCRIPT = """
+import io, sys
+from pypdf import PdfReader
+reader = PdfReader(io.BytesIO(sys.stdin.buffer.read()))
+text = "\\n".join((p.extract_text() or "") for p in reader.pages[:10])
+sys.stdout.buffer.write(text.encode("utf-8", "replace"))
+"""
 
-    from pypdf import PdfReader
-    try:
-        reader = PdfReader(io.BytesIO(data))
-        return "\n".join((page.extract_text() or "") for page in reader.pages[:10])
-    except Exception:  # noqa: BLE001 – kaputte PDFs einfach überspringen
+
+def pdf_to_text(data: bytes, timeout: float = PDF_TEXT_TIMEOUT_S) -> str:
+    """Text aus einer PDF-Speisekarte holen (für KIs ohne PDF-Unterstützung).
+
+    Läuft in einem eigenen Prozess mit Zeitgrenze: eine kaputte PDF darf den
+    ganzen Lauf nicht anhalten. Kaputte oder zu langsame PDFs ergeben "".
+    """
+    if not data:
         return ""
+    try:
+        r = subprocess.run([sys.executable, "-c", _PDF_SCRIPT], input=data,
+                           capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        print(f"    PDF nach {timeout:.0f} s abgebrochen (zu langsam/kaputt)", file=sys.stderr)
+        return ""
+    if r.returncode != 0:
+        return ""
+    return r.stdout.decode("utf-8", "replace")
 
 
 class GroqExtractor:
