@@ -3,6 +3,7 @@ und was davon steht in Supabase? Hilft bei "In XY zeigt die App nichts an".
 Fragt keine KI, kostet nichts."""
 from __future__ import annotations
 
+import json
 import math
 import sys
 
@@ -64,3 +65,21 @@ def report(lat: float, lng: float, radius_m: int, store: SupabaseStore, out=sys.
     print(f"{len(rows)} Lokale im Umkreis von {radius_m} m, davon {shown} mit Gerichten in der App",
           file=out)
     return rows
+
+
+def db_report(lat: float, lng: float, radius_m: int, store: SupabaseStore, out=sys.stdout) -> dict:
+    """Stand in der Datenbank im Umkreis: Lokale gesamt, mit Webseite, mit
+    Gerichten (6–16 €). Gibt am Ende die Antwort von nearby() als eine
+    JSON-Zeile aus, damit man die Filter der App damit nachspielen kann."""
+    rows = [r for r in store.restaurants_in_box(lat, lng, radius_m)
+            if distance_km(lat, lng, r["lat"], r["lng"]) * 1000 <= radius_m]
+    prices = store.dish_prices([r["id"] for r in rows])
+    with_web = [r for r in rows if r.get("website")]
+    with_dishes = [r for r in rows if any(6 <= p <= 16 for p in prices.get(r["id"], []))]
+    unchecked = [r for r in with_web if not r.get("checked_at")]
+    print(f"Datenbank im Umkreis von {radius_m} m: {len(rows)} Lokale, {len(with_web)} mit Webseite, "
+          f"{len(unchecked)} davon noch nie geprüft, {len(with_dishes)} mit Gerichten 6–16 €", file=out)
+    near = [r for r in store.nearby(lat, lng, radius_m)
+            if distance_km(lat, lng, r["lat"], r["lng"]) * 1000 <= radius_m]
+    print("NEARBY_JSON " + json.dumps(near, ensure_ascii=False, separators=(",", ":")), file=out)
+    return {"all": len(rows), "web": len(with_web), "dishes": len(with_dishes)}

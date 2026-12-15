@@ -44,6 +44,25 @@ def test_report_shows_manual_entries(monkeypatch):
     assert [r["name"] for r in rows] == ["Vinzenzmurr"]
 
 
+def test_db_report_zaehlt_und_filtert_umkreis():
+    class DbStore(FakeStore):
+        def restaurants_in_box(self, lat, lng, radius_m):
+            return [{"id": "a", "lat": 49.385, "lng": 8.37, "website": "https://a.de", "checked_at": "x"},
+                    {"id": "b", "lat": 49.386, "lng": 8.371, "website": "https://b.de", "checked_at": None},
+                    {"id": "e", "lat": 49.42, "lng": 8.42, "website": "", "checked_at": None}]  # Ecke, > 5 km
+
+        def nearby(self, lat, lng, radius_m):
+            return [{"id": "a", "lat": 49.385, "lng": 8.37, "dishes": []},
+                    {"id": "e", "lat": 49.42, "lng": 8.42, "dishes": []}]
+
+    out = io.StringIO()
+    res = pruef_ort.db_report(49.385, 8.37, 5000, DbStore(), out=out)
+    assert res == {"all": 2, "web": 2, "dishes": 1}
+    text = out.getvalue()
+    assert "1 davon noch nie geprüft" in text
+    assert '"id":"a"' in text and '"id":"e"' not in text
+
+
 def test_report_adds_db_only_rows_and_survives_overpass(monkeypatch):
     def broken(*a):
         raise RuntimeError("kein Server")
