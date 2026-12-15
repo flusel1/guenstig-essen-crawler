@@ -70,7 +70,7 @@ class SupabaseStore:
             for attempt in range(3):  # Supabase antwortet manchmal langsam
                 try:
                     r = self.session.get(f"{self.url}/restaurants", params={
-                        "select": "id,fingerprint,checked_at",
+                        "select": "id,fingerprint,checked_at,website,hours",
                         "id": "in.(" + ",".join(chunk) + ")",
                     }, timeout=60)
                     break
@@ -204,6 +204,15 @@ class SupabaseStore:
             row.update(info.get(row["id"], {"dishes": 0, "offers": 0, "valid_to": None,
                                             "regular_prices": []}))
         return rows
+
+    def restaurants_near(self, lat: float, lng: float, radius_m: int) -> list[dict]:
+        """Alle gespeicherten Lokale im Rechteck um den Kreis (grob, Feinschnitt macht der Aufrufer)."""
+        dlat = radius_m / 111_000
+        dlng = radius_m / (111_000 * max(0.2, math.cos(math.radians(lat))))
+        return self._all("restaurants", {
+            "select": "id,name,lat,lng,website",
+            "and": f"(lat.gte.{lat - dlat},lat.lte.{lat + dlat},lng.gte.{lng - dlng},lng.lte.{lng + dlng})",
+            "order": "id"})
 
     def find_by_name(self, text: str, limit: int = 20) -> list[dict]:
         """Lokale, deren Name den Text enthält (Groß-/Kleinschreibung egal)."""
