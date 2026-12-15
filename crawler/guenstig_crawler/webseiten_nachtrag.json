@@ -156,5 +156,322 @@
     "address": "Haardtstraße 1, 67117 Limburgerhof",
     "website": "https://istanbul-pizza-kebap-haus-limburgerhof.metro.rest/",
     "hinweis": "Schifferstadt-Suche 15.12.2026"
+  },
+  {
+    "id": "osm-node-5906716648",
+    "name": "Pula Kroatisches Restaurant",
+    "lat": 48.176282,
+    "lng": 11.229302,
+    "address": "Hubertusstraße 10d, 82256 Fürstenfeldbruck",
+    "website": "https://restaurant-pula.metro.rest/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026"
+  },
+  {
+    "id": "osm-ovt-265115a1-9e0e-41a0-837c-ce0a6ba44afe",
+    "name": "Yang Restaurant",
+    "lat": 48.176514,
+    "lng": 11.258657,
+    "address": "Müchner Str. 15, 82256 Fürstenfeldbrück",
+    "phone": "+4915258976009",
+    "website": "https://yang-restaurant.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (http://yang-sushibar.de)"
+  },
+  {
+    "id": "osm-ovt-df5a8327-366c-45e9-b7e5-09bc07d6b3ce",
+    "name": "Mezzito Delikatessen",
+    "lat": 48.162201,
+    "lng": 11.342513,
+    "address": "Junkersstraße 6, 82178 Puchheim",
+    "phone": "+498061511317",
+    "website": "https://mezzito.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (http://www.mezzito.de/)"
+  },
+  {
+    "id": "osm-ovt-1a9589cd-0268-4962-9bcd-7d3480efbe49",
+    "name": "Volveré",
+    "lat": 48.224598,
+    "lng": 11.349695,
+    "address": "Schulstraße 12, 82140 Olching",
+    "phone": "+49814218610",
+    "website": "https://volvere-restaurant-olching.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://www.tsv-geiselbullach.de)"
+  },
+  {
+    "id": "osm-node-410320954",
+    "name": "Backinsel Atakaya",
+    "lat": 48.206673,
+    "lng": 11.32721,
+    "address": "Hauptstraße 47, 82140 Olching",
+    "website": "https://backinsel-atakaya.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026"
+  },
+  {
+    "id": "osm-node-681875353",
+    "name": "Gelato Crema",
+    "lat": 48.192664,
+    "lng": 11.372539,
+    "address": "Augsburger Straße 2, 82194 Gröbenzell",
+    "phone": "+4908142504473",
+    "website": "https://gelatocrema.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026"
+  },
+  {
+    "id": "osm-node-310796441",
+    "name": "Wirtshaus am Hölzl",
+    "lat": 48.182781,
+    "lng": 11.274461,
+    "address": "Am Sportplatz 1, 82275 Emmering",
+    "phone": "+491749702190",
+    "website": "https://wirtshaus-am-hoelzl.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://www.fcemmering.de/vereinsheim/)"
+  },
+  {
+    "id": "osm-node-7904766886",
+    "name": "Bella Martha Café",
+    "lat": 48.126293,
+    "lng": 11.17569,
+    "address": "Marthashofen 6, 82284 Grafrath",
+    "phone": "+4981449965599",
+    "website": "https://bella-martha.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://www.bellamartha.com/)"
+  },
+  {
+    "id": "osm-ovt-7fd2f598-30e2-49bf-96d5-303c9bc5d1b6",
+    "name": "Mama's Küche Altstadt",
+    "lat": 48.136478,
+    "lng": 11.57021,
+    "address": "Hotterstraße 16, 80331 München",
+    "phone": "+498996051949",
+    "website": "https://mamaskuche.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (http://www.mamasdelivery.de/)"
+  },
+  {
+    "id": "osm-node-410287787",
+    "name": "Brasserie La Bouche",
+    "lat": 48.162281,
+    "lng": 11.588897,
+    "address": "Haimhauserstrasse 8, 80802 München",
+    "phone": "+4989265626",
+    "website": "https://brasserielabouche.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://www.brasserie-labouche.de/)"
+  },
+  {
+    "id": "osm-node-315919425",
+    "name": "Song’s Kitchen",
+    "lat": 48.149147,
+    "lng": 11.559259,
+    "address": "Schleissheimerstraße 5, 80333 München",
+    "phone": "+4989/55155395",
+    "website": "https://songs-kitchen.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://songskitchen2.de/)"
+  },
+  {
+    "id": "osm-node-1973959952",
+    "name": "Pschorr Krug",
+    "lat": 48.119655,
+    "lng": 11.543684,
+    "address": "Oberländerstraße 32, 81371 München",
+    "phone": "+4989763805",
+    "website": "https://pschorrkrug.metro.rest/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://pschorr-krug.de/)"
+  },
+  {
+    "id": "osm-node-6378711463",
+    "name": "pimm's un po' di tutto",
+    "lat": 48.119076,
+    "lng": 11.551188,
+    "address": "Thalkirchner Straße 126, 81371 München",
+    "phone": "+4989 54847482",
+    "website": "https://un-po-di-tutto-antipasti-verdure-restaurant-muenchen.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026"
+  },
+  {
+    "id": "osm-ovt-d95bc235-dea3-4367-814b-8219307d8861",
+    "name": "Pinocchio München",
+    "lat": 48.148319,
+    "lng": 11.552501,
+    "address": "Nymphenburger Straße 33, 80335 München",
+    "phone": "+4989187806",
+    "website": "https://eiscafe.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://www.pinocchio-muenchen.de/)"
+  },
+  {
+    "id": "osm-way-30076641",
+    "name": "Land in Sonne I",
+    "lat": 48.128378,
+    "lng": 11.522958,
+    "address": "Siegenburger Straße 58, 80686 München",
+    "phone": "+4989571567",
+    "website": "https://land-in-sonne-1-restaurant-muenchen.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://www.landinsonne-münchen.de/gaststaette-i.html)"
+  },
+  {
+    "id": "osm-node-311937201",
+    "name": "Prinzregent Garten",
+    "lat": 48.1407,
+    "lng": 11.469043,
+    "address": "Benedikterstraße 35, 81241 München",
+    "phone": "+491602452180",
+    "website": "https://prinz-regent-garten.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://prinzregent-garten.de/)"
+  },
+  {
+    "id": "osm-node-307464609",
+    "name": "Seehaus Feldmoching",
+    "lat": 48.217088,
+    "lng": 11.517223,
+    "address": "Ferchenbachstraße 209, 80995 München",
+    "phone": "+498920032320",
+    "website": "https://seehaus.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://seehaus-feldmoching.eatbu.com/)"
+  },
+  {
+    "id": "osm-node-656252993",
+    "name": "Guido al Duomo",
+    "lat": 48.138927,
+    "lng": 11.574239,
+    "address": "Frauenplatz 12, 80331 München",
+    "phone": "+498924217455",
+    "website": "https://guido-al-duomo.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://guido-al-duomo-muenchen.xregional.de/)"
+  },
+  {
+    "id": "osm-node-606964145",
+    "name": "Deluxe",
+    "lat": 48.159768,
+    "lng": 11.542261,
+    "address": "Dom-Pedro-Straße 26, 80637 München",
+    "website": "https://deluxe-burgerhaus-pizzeria.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026"
+  },
+  {
+    "id": "osm-node-447786273",
+    "name": "Laurin",
+    "lat": 48.135365,
+    "lng": 11.577048,
+    "address": "Heiliggeiststraße 6, 80331 München",
+    "phone": "+498921994870",
+    "website": "https://restaurant-laurin-muenchen.metro.rest/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://www.restaurant-laurin.de/)"
+  },
+  {
+    "id": "osm-node-7597836610",
+    "name": "Della Terra",
+    "lat": 48.194297,
+    "lng": 11.597055,
+    "address": "Margot-Kalinke-Straße 4, 80939 München",
+    "phone": "+4908931901543",
+    "website": "https://dellaterrapizzadonerimbiss.metro.rest/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026"
+  },
+  {
+    "id": "osm-node-773013665",
+    "name": "Dessi Tadka",
+    "lat": 48.097838,
+    "lng": 11.528526,
+    "address": "Hofmann Straße 43, 81379 München",
+    "phone": "+4989/92657430",
+    "website": "https://dessi-tadka-indian-street-food.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://dessitadka.com/)"
+  },
+  {
+    "id": "osm-ovt-85a360b6-585b-4453-ae33-cff5e41114d4",
+    "name": "Taverna Ammos",
+    "lat": 48.025795,
+    "lng": 11.700852,
+    "address": "Sportplatzstraße 11, 85635 München",
+    "phone": "+4981028064041",
+    "website": "https://tavernaammos.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (http://taverna-ammos.de/)"
+  },
+  {
+    "id": "osm-node-2181063282",
+    "name": "Bento Nguyen",
+    "lat": 48.173675,
+    "lng": 11.565227,
+    "address": "Schleissheimer str221, 80809 München",
+    "phone": "+498954890635",
+    "website": "https://bento-nguyen.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://www.bentonguyen.de/)"
+  },
+  {
+    "id": "osm-node-303801051",
+    "name": "La Giara II",
+    "lat": 48.196821,
+    "lng": 11.545425,
+    "address": "Lerchenauer Str. 195, 80935 München",
+    "phone": "+49893514808",
+    "website": "https://trattoria-lagiara2.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (http://www.trattoria-lagiara.de/?La_Giara_II)"
+  },
+  {
+    "id": "osm-node-2513696090",
+    "name": "Trattoria Lindengarten",
+    "lat": 48.139673,
+    "lng": 11.495481,
+    "address": "Agnes-Bernauer-Straße 115, 80687 München",
+    "phone": "+4989564452",
+    "website": "https://trattoria-lindengarten.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://www.trattoria-lindengarten.com/)"
+  },
+  {
+    "id": "osm-node-59933811",
+    "name": "Ristorante Centro Moda",
+    "lat": 48.189162,
+    "lng": 11.581315,
+    "address": "Taunusstr. 45, 80807 München",
+    "phone": "+4917627876736",
+    "website": "https://trattoria-centro-moda-weinbar-muenchen.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://www.ristorante-centro-moda.de/)"
+  },
+  {
+    "id": "osm-ovt-f58f7131-9c70-433f-aad7-7e53e73a6dd3",
+    "name": "Café Sol Latino",
+    "lat": 48.168945,
+    "lng": 11.564657,
+    "address": "Schleißheimerstraße 187 A, 80797 München",
+    "phone": "+4915120056110",
+    "website": "https://cafe-sol-latino.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (http://cafe-sol-latino.webnode.com/)"
+  },
+  {
+    "id": "osm-ovt-b809501a-3493-4180-8611-ccdd9a742149",
+    "name": "Wirtshaus zum lustigen Bauer",
+    "lat": 48.178028,
+    "lng": 11.566104,
+    "address": "Kantstraße 29, 80809 München",
+    "phone": "+49893508571",
+    "website": "https://lustiger-bauer.metro.rest/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (http://www.dartunion.de)"
+  },
+  {
+    "id": "osm-ovt-917e34d0-0058-4da7-8a26-a94157be8a4e",
+    "name": "China Express",
+    "lat": 48.138161,
+    "lng": 11.564561,
+    "address": "Sonnenstraße 4, 80331 München",
+    "phone": "+4989 59978891",
+    "website": "https://china-express-restaurant.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://www.china-express-muenchen.de/)"
+  },
+  {
+    "id": "osm-ovt-085b73de-577a-4364-9f68-e308c2f56fc5",
+    "name": "Kapadokya Pide Grill",
+    "lat": 48.202713,
+    "lng": 11.564487,
+    "address": "Schleißheimer Straße 442, 80935 München",
+    "phone": "+4908931901481",
+    "website": "https://kapadokya-pide-grill-restaurant.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (http://www.kapadokya-muc.de/)"
+  },
+  {
+    "id": "osm-way-502190647",
+    "name": "Olympia-Alm",
+    "lat": 48.171142,
+    "lng": 11.5543,
+    "address": "Martin-Luther-King-Weg 8, 80809 München",
+    "phone": "+49893009924",
+    "website": "https://olympiaalm.eatbu.com/",
+    "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (https://www.olympiaalm.de/)"
   }
 ]
