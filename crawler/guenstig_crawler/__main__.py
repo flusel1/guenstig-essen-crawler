@@ -716,9 +716,9 @@ def main(argv: list[str] | None = None) -> int:
                                                "validFrom", "validTo", "source") if d.get(k)}
                 print(f"     {d['price']:6.2f} €  {d['name']} [{d['category']}] {extra or ''}", file=sys.stderr)
         print(f"{len(rows)} Lokale gefunden", file=sys.stderr)
-        total, unknown = store.count_without_hours()
-        print(f"Insgesamt {total} Lokale mit Gerichten, davon {unknown} ohne bekannte Öffnungszeiten",
-              file=sys.stderr)
+        total, unknown, unsearched = store.count_without_hours_detail()
+        print(f"Insgesamt {total} Lokale mit Gerichten, davon {unknown} ohne bekannte Öffnungszeiten "
+              f"({unsearched} Webseiten noch nicht danach durchsucht)", file=sys.stderr)
         from .osm import search_osm
         hits = search_osm(args.suche_name, store.regions())
         for el in hits:

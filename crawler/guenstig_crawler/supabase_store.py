@@ -223,6 +223,11 @@ class SupabaseStore:
 
     def count_without_hours(self) -> tuple[int, int]:
         """(Lokale mit Gerichten, davon ohne bekannte Öffnungszeiten)."""
+        total, unknown, _ = self.count_without_hours_detail()
+        return total, unknown
+
+    def count_without_hours_detail(self) -> tuple[int, int, int]:
+        """(Lokale mit Gerichten, davon ohne Zeiten, davon Webseite noch nicht durchsucht)."""
         with_dishes: set[str] = set()
         offset = 0
         while True:
@@ -234,17 +239,19 @@ class SupabaseStore:
             offset += len(rows)
             with_dishes.update(row["restaurant_id"] for row in rows)
         unknown: set[str] = set()
+        unsearched: set[str] = set()
         offset = 0
         while True:
             r = self.session.get(f"{self.url}/restaurants", params={
-                "select": "id", "hours": "eq.{}", "or": "(web_hours.is.null,web_hours.eq.{})",
+                "select": "id,web_hours", "hours": "eq.{}", "or": "(web_hours.is.null,web_hours.eq.{})",
                 "order": "id", "limit": "1000", "offset": str(offset)}, timeout=60)
             rows = self._check(r).json()
             if not rows:
                 break
             offset += len(rows)
             unknown.update(row["id"] for row in rows)
-        return len(with_dishes), len(with_dishes & unknown)
+            unsearched.update(row["id"] for row in rows if row.get("web_hours") is None)
+        return len(with_dishes), len(with_dishes & unknown), len(with_dishes & unsearched)
 
     def dishes_of(self, restaurant_id: str) -> list[dict]:
         """Gespeicherte Gerichte eines Lokals im Format des Crawlers."""
