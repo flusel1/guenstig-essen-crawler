@@ -313,3 +313,83 @@ def test_reread_by_name_keeps_all_dishes_6_to_16():
     finally:
         mod.collect_menu_sources = orig
     assert len(store.saved[0][2]) == 15
+
+
+def test_only_scans_rereads_unchanged_scanned_pdfs():
+    """Einmal-Lauf nach PR #13: eingescannte PDF-Karten erneut (hohe Auflösung) lesen,
+    auch wenn sie sich nicht geändert haben und das Lokal noch nicht fällig ist."""
+    import guenstig_crawler.refresh as mod
+    from test_pdf_text import _pdf_with_text
+
+    scan = MenuSource("https://scan.de/Speisenkarte.pdf", "pdf", data=b"%PDF-1.4 nur ein Bild")
+    text_pdf = MenuSource("https://text.de/karte.pdf", "pdf",
+                          data=_pdf_with_text("Schweinebraten mit Knoedel und Salat 12,90 Euro " * 3))
+    fresh = iso(0)
+    rows = [row("scan", "https://scan.de", {scan.url: scan.price_fingerprint}),
+            row("text", "https://text.de", {text_pdf.url: text_pdf.price_fingerprint}),
+            row("html", "https://html.de", {"https://html.de": "p:x"})]
+    for r in rows:
+        r["checked_at"] = fresh  # nicht fällig
+    sources = {"https://scan.de": [scan], "https://text.de": [text_pdf]}
+    store = FakeStore(rows)
+    ex = FakeExtractor()
+    orig = mod.collect_menu_sources
+    asked = []
+    mod.collect_menu_sources = lambda website, fetcher: asked.append(website) or sources[website]
+    try:
+        stats = rf.run_refresh(store, ex, workers=2, fetcher_factory=object, only_scans=True)
+    finally:
+        mod.collect_menu_sources = orig
+    assert sorted(asked) == ["https://scan.de", "https://text.de"]  # nur Lokale mit PDF
+    assert ex.calls == 1 and stats["updated"] == 1 and stats["ohne_scan"] == 1
+    saved = {i: d for i, _, d in store.saved}
+    assert [d["name"] for d in saved["scan"]] == ["Neues Schnitzel"] and "text" not in saved
+    # ohne den Schalter: nichts fällig, nichts gelesen
+    store2 = FakeStore([dict(r) for r in rows])
+    assert rf.run_refresh(store2, FakeExtractor(), workers=2, fetcher_factory=object)["checked"] == 0
+
+
+def test_has_pdf_source():
+    assert rf.has_pdf_source({"fingerprint": {"https://x.de/a/Karte.PDF?v=2": "p:1"}})
+    assert not rf.has_pdf_source({"fingerprint": {"https://x.de/": "p:1"}})
+    assert not rf.has_pdf_source({"fingerprint": None})
+
+
+def test_only_scans_leaves_other_changes_for_daily_run():
+    """Geänderte normale Seite neben einem Scan: nicht bezahlt auswerten, alter
+    Fingerabdruck bleibt, damit der tägliche Lauf sie als geändert erkennt."""
+    import guenstig_crawler.refresh as mod
+    scan = MenuSource("https://s.de/scan.pdf", "pdf", data=b"%PDF bild")
+    page = MenuSource("https://s.de/", "html", text=MENU)
+    new_pdf = MenuSource("https://s.de/neu.pdf", "pdf", data=b"%PDF neu")  # auch Scan
+    store = FakeStore([row("s", "https://s.de", {scan.url: "p:altscan", page.url: "p:altseite"})])
+    ex = FakeExtractor()
+    orig = mod.collect_menu_sources
+    mod.collect_menu_sources = lambda website, fetcher: [page, scan, new_pdf]
+    try:
+        rf.run_refresh(store, ex, workers=1, fetcher_factory=object, only_scans=True)
+    finally:
+        mod.collect_menu_sources = orig
+    assert ex.calls == 2  # nur die beiden Scans
+    _, prints, _ = store.saved[0]
+    assert prints == {page.url: "p:altseite", scan.url: scan.price_fingerprint,
+                      new_pdf.url: new_pdf.price_fingerprint}
+
+
+def test_only_scans_never_loses_dishes():
+    import guenstig_crawler.refresh as mod
+    scan = MenuSource("https://s.de/scan.pdf", "pdf", data=b"%PDF bild")
+    old = [{"name": f"G{i}", "price": 9.0 + i, "category": "Hauptgericht", "source": scan.url} for i in range(3)]
+    store = FakeStore([row("s", "https://s.de", {scan.url: "p:alt"})], old_dishes=old)
+
+    class Empty(FakeExtractor):
+        def extract(self, source):
+            self.calls += 1
+            return []
+    orig = mod.collect_menu_sources
+    mod.collect_menu_sources = lambda website, fetcher: [scan]
+    try:
+        stats = rf.run_refresh(store, Empty(), workers=1, fetcher_factory=object, only_scans=True)
+    finally:
+        mod.collect_menu_sources = orig
+    assert store.saved == [] and stats["skipped"] == 1

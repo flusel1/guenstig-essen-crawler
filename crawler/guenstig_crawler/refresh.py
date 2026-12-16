@@ -17,7 +17,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timezone
 
-from .extract import ALL_DISHES_SINCE, MAX_PRICE, MIN_PRICE, OLD_LIMIT, QuotaExhausted, keep_cheapest
+from .extract import ALL_DISHES_SINCE, MAX_PRICE, MIN_PRICE, OLD_LIMIT, QuotaExhausted, is_scanned_pdf, keep_cheapest
 from .fetch import PoliteFetcher, collect_menu_sources, has_prices, site_key
 from .osm import CHAINS
 
@@ -132,15 +132,19 @@ def merge_dishes(old: list[dict], new_by_source: dict[str, list[dict]], urls: se
 def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
                 max_ai_calls: int = 200, max_per_restaurant: int = 0,
                 fetcher_factory=PoliteFetcher, stop_without_ai: bool = False,
-                only_rerun: bool = False, keep=None) -> dict:
+                only_rerun: bool = False, keep=None, only_scans: bool = False) -> dict:
     """stop_without_ai: Lauf beenden, sobald keine KI mehr verfügbar ist
     (bezahlter Lauf: Guthaben/Deckel erreicht, ohne KI bringt er nichts mehr).
-    only_rerun: nur Lokale mit alter Auswahl neu auswerten (bezahlter Nachlese-Lauf)."""
+    only_rerun: nur Lokale mit alter Auswahl neu auswerten (bezahlter Nachlese-Lauf).
+    only_scans: alle Lokale mit PDF-Karte abrufen (auch nicht fällige) und eingescannte
+    PDFs neu auswerten, auch wenn sie sich nicht geändert haben (einmalig nach PR #13)."""
     start = time.monotonic()
     rows = [r for r in store.restaurants_for_refresh() if not is_chain_site(r["website"])]
     todo = due_in_order(rows)
     if only_rerun:
         todo = [r for r in todo if needs_rerun(r, max_per_restaurant)]
+    if only_scans:
+        todo = [r for r in rows if has_pdf_source(r)]
     if keep is not None:  # z. B. nur neue Overture-Lokale in bestimmten Regionen
         todo = [r for r in todo if keep(r)]
     groups = group_by_site(todo)
@@ -182,7 +186,8 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
             if not sources:  # Webseite gerade nicht erreichbar: Gerichte behalten, später erneut
                 stats["offline"] += len(group)
                 continue
-            _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant)
+            _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant,
+                    force_scans=only_scans)
             if stop_without_ai and ai_left[0] <= 0:
                 print("Keine KI mehr verfügbar, bezahlter Lauf endet", file=sys.stderr)
                 stop.set()
@@ -194,11 +199,18 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
     print(f"Fertig in {minutes:.0f} Min.: {stats['checked']} Lokale geprüft, davon "
           f"{stats['unchanged']} unverändert und {stats['updated']} neu ausgewertet "
           f"({stats['ai_calls']} KI-Aufrufe); {stats['skipped']} geändert, aber KI-Kontingent leer; "
-          f"{stats['offline']} Webseiten nicht erreichbar", file=sys.stderr)
+          f"{stats['offline']} Webseiten nicht erreichbar"
+          + (f"; {stats.get('ohne_scan', 0)} ohne eingescannte Karte" if only_scans else ""), file=sys.stderr)
     return stats
 
 
-def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant) -> None:
+def has_pdf_source(r: dict) -> bool:
+    """Wurde beim letzten Abruf eine PDF-Karte gelesen (am Fingerabdruck erkannt)?"""
+    return any(u.lower().split("?")[0].split("#")[0].endswith(".pdf") for u in (r.get("fingerprint") or {}))
+
+
+def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant,
+            force_scans: bool = False) -> None:
     first = group[0]
     old_prints = first.get("fingerprint") or {}
     prints = {s.url: s.price_fingerprint for s in sources}
@@ -206,6 +218,18 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
         changed = list(sources)  # alte Auswahl mit Gerichten unter 6 €: alles neu auswerten
     else:
         changed = [s for s in sources if not s.same_as(old_prints.get(s.url))]
+    if force_scans:
+        # Nur eingescannte Karten noch einmal (jetzt in hoher Auflösung) lesen. Andere
+        # Änderungen bleiben für den täglichen Gratis-Lauf: deren alte Fingerabdrücke
+        # behalten, damit er sie weiterhin als geändert erkennt.
+        changed = [s for s in sources if is_scanned_pdf(s)]
+        if not changed:
+            stats["ohne_scan"] = stats.get("ohne_scan", 0) + len(group)
+            return
+        scan_urls = {s.url for s in changed}
+        prints = {u: (fp if u in scan_urls else old_prints.get(u)) for u, fp in prints.items()}
+        prints = {u: fp for u, fp in prints.items() if fp}
+        print(f"  {first['name']}: Scan {', '.join(sorted(scan_urls))}", file=sys.stderr)
     if not changed:
         for r in group:
             _save(store, r, prints, None, stats)
@@ -240,12 +264,18 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
         new_by_source.setdefault(s.url, [])
     old = store.dishes_of(first["id"]) if first.get("dishes") else []
     dishes = keep_cheapest(merge_dishes(old, new_by_source, set(prints)), max_per_restaurant)
+    if force_scans and len(dishes) < len(old):
+        # Scan-Lauf soll nur ergänzen: liest die KI weniger als vorher, alte Gerichte behalten
+        print(f"  {first['name']}: Scan ergab {len(dishes)} statt {len(old)} Gerichte, behalte die alten",
+              file=sys.stderr)
+        stats["skipped"] += len(group)
+        return
     if old and not dishes and not calls:
         # Preise verschwunden, ohne dass die KI gefragt wurde (z. B. Fehlerseite):
         # lieber nichts löschen und beim nächsten Lauf erneut prüfen
         stats["skipped"] += len(group)
         return
-    print(f"  {first['name']}: geändert, {len(dishes)} Gerichte", file=sys.stderr)
+    print(f"  {first['name']}: geändert, {len(dishes)} Gerichte (vorher {len(old)})", file=sys.stderr)
     for r in group:
         _save(store, r, prints, [dict(d) for d in dishes], stats)
         stats["updated"] += 1
