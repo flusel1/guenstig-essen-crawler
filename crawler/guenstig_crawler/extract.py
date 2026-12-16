@@ -232,6 +232,11 @@ class GeminiExtractor:
                 "responseSchema": schema,
             },
         }
+        if source is not None and source.kind == "pdf" and is_scanned_pdf(source):
+            # Eingescannte Karte (nur Bild, kein Text): in hoher Auflösung ansehen, sonst
+            # übersieht die KI Zeilen in kleiner Schrift (Fall Pfälzer Residenz Weinstube,
+            # A3-Scan mit zwei Spalten: Saumagen 15,90 € fehlte, 16.12.2026)
+            body["generationConfig"]["mediaResolution"] = "MEDIA_RESOLUTION_HIGH"
         for attempt in range(4):
             r = self.session.post(API_URL.format(model=self.model),
                                   headers={"x-goog-api-key": self.api_key},
@@ -274,6 +279,13 @@ class GeminiExtractor:
             return {}
         data["hours_clean"] = clean_hours(data.get("hours"))
         return data
+
+
+SCANNED_PDF_MAX_CHARS = 100  # weniger lesbarer Text in einer PDF: eingescannt (Bild)
+
+
+def is_scanned_pdf(source: MenuSource) -> bool:
+    return source.kind == "pdf" and len(source_text(source).strip()) < SCANNED_PDF_MAX_CHARS
 
 
 def after_ai(raw: list[dict], source: MenuSource) -> list[dict]:
