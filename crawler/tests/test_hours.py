@@ -162,3 +162,20 @@ def test_save_restaurant_writes_web_hours_and_survives_missing_column():
     st = SupabaseStore("https://x.supabase.co", "k", session=s)
     st.save_restaurant(r, {}, None)
     assert "web_hours" not in s.calls[1][2] and st.web_hours_column is False
+
+
+def test_neu_einlesen_holt_fehlende_oeffnungszeiten(monkeypatch):
+    import guenstig_crawler.__main__ as m
+
+    saved = []
+
+    class Store:
+        def save_web_hours(self, rid, hours): saved.append((rid, hours))
+
+    monkeypatch.setattr(m, "hours_from_website",
+                        lambda url, f, e: {"3": [["10:30", "18:45"]]} if "behler" in url else None)
+    rows = [{"id": "a", "name": "Behler Haisl", "website": "https://behlerhaisl.metro.rest/", "hours": {}, "web_hours": None},
+            {"id": "b", "name": "Mit OSM", "website": "https://x.de", "hours": {"1": [["11:00", "22:00"]]}},
+            {"id": "c", "name": "Offline", "website": "https://offline.de", "hours": {}, "web_hours": None}]
+    assert m.fill_missing_hours(Store(), None, rows, fetcher=object()) == 1
+    assert saved == [("a", {"3": [["10:30", "18:45"]]})]

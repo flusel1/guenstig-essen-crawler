@@ -377,6 +377,27 @@ def hours_from_website(website: str, fetcher: PoliteFetcher, extractor, verbose:
     return {}
 
 
+def fill_missing_hours(store, extractor, rows: list[dict], fetcher=None) -> int:
+    """Beim Neu-Einlesen einzelner Lokale auch fehlende Öffnungszeiten sofort
+    von der Webseite holen, statt auf den täglichen Nachtrag zu warten
+    (Behlerhaisl, 16.12.2026: stand auf Platz 2.541 der Warteschlange)."""
+    if len(rows) > 10:
+        return 0
+    fetcher = fetcher or PoliteFetcher()
+    found = 0
+    for r in rows:
+        if r.get("hours") or r.get("web_hours") or not (r.get("website") or "").strip():
+            continue
+        hours = hours_from_website(r["website"], fetcher, extractor)
+        if hours is None:
+            print(f"  {r['name']}: Webseite nicht erreichbar, Öffnungszeiten später", file=sys.stderr)
+            continue
+        store.save_web_hours(r["id"], hours)
+        found += bool(hours)
+        print(f"  {r['name']}: Öffnungszeiten {hours or 'nicht gefunden'}", file=sys.stderr)
+    return found
+
+
 def run_hours_backfill(args) -> int:
     """Öffnungszeiten für bereits erfasste Lokale nachtragen.
 
@@ -682,6 +703,7 @@ def main(argv: list[str] | None = None) -> int:
                         entries=nachtrag_by_name(args.neu_einlesen)):
             return 0  # neuer Nachtrag eben eingelesen, nicht doppelt auswerten
         reread_by_name(store, extractor, args.neu_einlesen)
+        fill_missing_hours(store, extractor, store.find_by_name(args.neu_einlesen))
         return 0
     if args.statistik:
         from .refresh import selection_stats
