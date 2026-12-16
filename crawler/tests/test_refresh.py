@@ -374,3 +374,22 @@ def test_only_scans_leaves_other_changes_for_daily_run():
     _, prints, _ = store.saved[0]
     assert prints == {page.url: "p:altseite", scan.url: scan.price_fingerprint,
                       new_pdf.url: new_pdf.price_fingerprint}
+
+
+def test_only_scans_never_loses_dishes():
+    import guenstig_crawler.refresh as mod
+    scan = MenuSource("https://s.de/scan.pdf", "pdf", data=b"%PDF bild")
+    old = [{"name": f"G{i}", "price": 9.0 + i, "category": "Hauptgericht", "source": scan.url} for i in range(3)]
+    store = FakeStore([row("s", "https://s.de", {scan.url: "p:alt"})], old_dishes=old)
+
+    class Empty(FakeExtractor):
+        def extract(self, source):
+            self.calls += 1
+            return []
+    orig = mod.collect_menu_sources
+    mod.collect_menu_sources = lambda website, fetcher: [scan]
+    try:
+        stats = rf.run_refresh(store, Empty(), workers=1, fetcher_factory=object, only_scans=True)
+    finally:
+        mod.collect_menu_sources = orig
+    assert store.saved == [] and stats["skipped"] == 1

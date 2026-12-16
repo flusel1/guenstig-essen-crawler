@@ -264,12 +264,18 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
         new_by_source.setdefault(s.url, [])
     old = store.dishes_of(first["id"]) if first.get("dishes") else []
     dishes = keep_cheapest(merge_dishes(old, new_by_source, set(prints)), max_per_restaurant)
+    if force_scans and len(dishes) < len(old):
+        # Scan-Lauf soll nur ergänzen: liest die KI weniger als vorher, alte Gerichte behalten
+        print(f"  {first['name']}: Scan ergab {len(dishes)} statt {len(old)} Gerichte, behalte die alten",
+              file=sys.stderr)
+        stats["skipped"] += len(group)
+        return
     if old and not dishes and not calls:
         # Preise verschwunden, ohne dass die KI gefragt wurde (z. B. Fehlerseite):
         # lieber nichts löschen und beim nächsten Lauf erneut prüfen
         stats["skipped"] += len(group)
         return
-    print(f"  {first['name']}: geändert, {len(dishes)} Gerichte", file=sys.stderr)
+    print(f"  {first['name']}: geändert, {len(dishes)} Gerichte (vorher {len(old)})", file=sys.stderr)
     for r in group:
         _save(store, r, prints, [dict(d) for d in dishes], stats)
         stats["updated"] += 1
