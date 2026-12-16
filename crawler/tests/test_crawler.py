@@ -253,7 +253,8 @@ def test_pdfs_linked_on_menu_subpage_are_fetched(monkeypatch):
     monkeypatch.setattr(fetch, "_with_browser_if_needed", lambda url, h: (h, fetch.visible_text(h)))
     sources = fetch.collect_menu_sources("https://ming.de/", F())
     pdfs = [s.url for s in sources if s.kind == "pdf"]
-    assert pdfs == ["https://ming.de/up/Mittag_MenuFINAL.pdf", "https://ming.de/up/SpeisekarteFINAL.pdf"]
+    assert pdfs == ["https://ming.de/up/Mittag_MenuFINAL.pdf", "https://ming.de/up/SpeisekarteFINAL.pdf",
+                    "https://ming.de/up/HappyHour_Menu_FINAL.pdf"]
     assert not any("wein" in u.lower() or "getraenk" in u.lower() for u in asked)
 
 
@@ -318,3 +319,46 @@ def test_fix_encoding_utf8_without_charset():
     r2.encoding = "ISO-8859-1"
     fix_encoding(r2)  # kein gültiges UTF-8: unverändert lassen
     assert r2.encoding == "ISO-8859-1"
+
+
+def test_speisenkarte_pdf_next_to_weekly_and_daily_card_is_fetched(monkeypatch):
+    """Pfälzer Residenz Weinstube (16.12.2026): Unterseite verlinkt Speisen-, Wochen-
+    und Tageskarte als PDF. Nur 2 wurden geholt, die reguläre Speisenkarte fehlte."""
+    from guenstig_crawler import fetch
+
+    home = '<html><body><a href="/speisenkarte.html">Unsere Speisenkarten</a></body></html>'
+    sub = ('<html><body>Hier finden Sie neben unserer regulären '
+           '<a href="/files/pfaelzerweinstube/PDFs/Speisenkarte.pdf">Speisekarte</a> auch eine '
+           '<a href="/files/pfaelzerweinstube/PDFs/Wochenkarte.pdf">Wochenkarte</a> und eine '
+           '<a href="/files/pfaelzerweinstube/PDFs/Tageskarte.pdf">Tageskarte</a>'
+           '<a href="/files/pfaelzerweinstube/PDFs/Weinkarte.pdf">Unsere Weine</a></body></html>')
+
+    class Resp:
+        def __init__(self, url, text, ctype="text/html"):
+            self.url, self.text, self.headers, self.content = url, text, {"Content-Type": ctype}, b"%PDF"
+
+    class F:
+        def get(self, url):
+            if url.endswith(".pdf"):
+                return Resp(url, "", "application/pdf")
+            return Resp(url, sub if "speisenkarte" in url else home)
+
+    monkeypatch.setattr(fetch, "_with_browser_if_needed", lambda url, h: (h, fetch.visible_text(h)))
+    sources = fetch.collect_menu_sources("https://www.pfaelzerweinstube.de/", F())
+    names = [s.url.rsplit("/", 1)[-1] for s in sources if s.kind == "pdf"]
+    assert names[0] == "Speisenkarte.pdf"
+    assert sorted(names) == ["Speisenkarte.pdf", "Tageskarte.pdf", "Wochenkarte.pdf"]
+
+
+def test_scanned_pdf_is_read_in_high_resolution():
+    """Eingescannte Karte ohne Text: Gemini soll sie in hoher Auflösung ansehen."""
+    from test_pdf_text import _pdf_with_text
+    s = FakeSession()
+    GeminiExtractor(api_key="k", model="m", session=s).extract(MenuSource("u", "pdf", data=b"%PDF"))
+    assert s.calls[0][1]["generationConfig"]["mediaResolution"] == "MEDIA_RESOLUTION_HIGH"
+    # PDF mit lesbarem Text und normale Webseiten: wie bisher
+    text_pdf = _pdf_with_text("Schweinebraten mit Knoedel und Salat 12,90 Euro " * 3)
+    GeminiExtractor(api_key="k", model="m", session=s).extract(MenuSource("u", "pdf", data=text_pdf))
+    GeminiExtractor(api_key="k", model="m", session=s).extract(MenuSource("u", "html", text="Pizza 9,90 €"))
+    assert "mediaResolution" not in s.calls[1][1]["generationConfig"]
+    assert "mediaResolution" not in s.calls[2][1]["generationConfig"]
