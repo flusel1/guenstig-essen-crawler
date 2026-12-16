@@ -787,6 +787,8 @@ def main(argv: list[str] | None = None) -> int:
         db_report(parts[0], parts[1], radius, store)
         return 0
     if args.test_url:
+        from . import fetch as _fetch
+        _fetch.VERBOSE = True
         fetcher, extractor = PoliteFetcher(), build_extractor()
         for src in collect_menu_sources(args.test_url, fetcher):
             text = src.text if src.kind == "html" else (
