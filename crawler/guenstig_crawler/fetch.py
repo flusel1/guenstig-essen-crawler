@@ -19,15 +19,16 @@ from bs4 import BeautifulSoup
 from .osm import USER_AGENT
 
 MENU_KEYWORDS = (
-    "speisekarte", "karte", "menu", "menü", "mittag", "lunch", "wochenkarte",
+    "speisekarte", "speisenkarte", "karte", "menu", "menü", "mittag", "lunch", "wochenkarte",
     "tageskarte", "angebot", "aktion", "essen", "food", "gerichte",
 )
 MAX_PAGES_PER_SITE = 4
 # Speisekarten-PDFs, die erst auf einer Unterseite verlinkt sind
 # (z. B. /speisekarte/ ohne Preise, nur Links "Speisekarte.pdf", "Mittagsmenü.pdf")
-MAX_SUBPAGE_PDFS = 2
+MAX_SUBPAGE_PDFS = 3  # z. B. Speisen-, Wochen- und Tageskarte (Pfälzer Residenz Weinstube)
 NO_FOOD_PDF_WORDS = ("wein", "getränk", "getraenk", "drink", "allergen", "zusatzstoff", "impressum", "agb")
 MAX_BYTES = 8_000_000
+VERBOSE = False  # test_url: gefundene Links zeigen
 DELAY_SECONDS = 1.5
 
 
@@ -176,7 +177,7 @@ def find_menu_links(html: str, base_url: str) -> list[str]:
         if urlparse(url).netloc != host and not is_pdf:
             continue
         label = (a.get_text(" ") + " " + url).lower()
-        score = sum(2 if k in ("speisekarte", "mittag", "wochenkarte", "menu") else 1
+        score = sum(2 if k in ("speisekarte", "speisenkarte", "mittag", "wochenkarte", "menu") else 1
                     for k in MENU_KEYWORDS if k in label)
         if score:
             scored[url] = max(scored.get(url, 0), score + (1 if is_pdf else 0))
@@ -236,6 +237,11 @@ def _add_subpage_pdfs(html: str, base_url: str, sources: list[MenuSource], fetch
     zusätzlich holen. Gibt die Zahl der geholten PDFs zurück."""
     have = {s.url for s in sources}
     added = 0
+    if VERBOSE:
+        soup = BeautifulSoup(html, "html.parser")
+        for a in soup.find_all("a", href=True):
+            print(f"    Link: {a.get_text(' ').strip()[:40]!r} -> {a['href']}", file=sys.stderr)
+        print(f"    Kandidaten: {find_menu_links(html, base_url)}", file=sys.stderr)
     for pdf in find_menu_links(html, base_url):
         if added >= budget:
             break
