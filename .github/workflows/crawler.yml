@@ -246,6 +246,17 @@ jobs:
         working-directory: crawler
         run: python -m guenstig_crawler --supabase --limit ${{ github.event.inputs.limit || '80' }} ${{ github.event.inputs.forget_empty_since != '' && format('--forget-empty-since {0}', github.event.inputs.forget_empty_since) || '' }}
 
+      # Öffnungszeiten von den Webseiten nachtragen, wo OpenStreetMap keine kennt.
+      # Nur Groq (kostenlos), damit das Gemini-Kontingent für Speisekarten bleibt.
+      # Läuft VOR dem Auffrischen: danach war das Groq-Kontingent oft schon leer
+      # und es kamen nur 50–80 Lokale am Tag dran (Dezember 2026). Kurze
+      # Auszüge, 150 Lokale brauchen nur einen kleinen Teil des Tageskontingents.
+      - name: Öffnungszeiten nachtragen
+        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && github.event.inputs.google_alle != 'true' && (github.event.inputs.google_vergleich || '') == '' && (github.event.inputs.auswahl_bezahlt_usd || '') == '' && (github.event.inputs.uebersetzen_bezahlt_usd || '') == '' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.zeiten_12h || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && (github.event.inputs.overture || '') == '' && (github.event.inputs.overture_bezahlt_usd || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && (github.event.inputs.leere_bezahlt_usd || '') == '' && github.event.inputs.hours_max_cost_usd == '' && github.event.inputs.nur_ketten != 'true' && env.GROQ_API_KEY != '' && env.SUPABASE_URL != '' && (github.event.inputs.hours_backfill || '150') != '0' }}
+        continue-on-error: true
+        working-directory: crawler
+        run: python -m guenstig_crawler --hours-backfill ${{ github.event.inputs.hours_backfill || '150' }} --workers 3 --hours-minutes 20
+
       # Alle gespeicherten Lokale auffrischen: 32 Webseiten gleichzeitig abrufen (öffentliches
       # Repo, Minuten kostenlos), damit Gerichte höchstens 2 Tage alt sind,
       # mit dem letzten Stand vergleichen, die KI nur bei geänderten Preisen fragen.
@@ -254,14 +265,6 @@ jobs:
         continue-on-error: true
         working-directory: crawler
         run: python -m guenstig_crawler --refresh --workers 32 --refresh-minutes 150 --refresh-ai-calls 800 ${{ github.event.inputs.leere_neu_pruefen != '' && format('--recheck-empty "{0}"', github.event.inputs.leere_neu_pruefen) || '' }} ${{ github.event.inputs.leere_alle_neu_abrufen == 'true' && '--recheck-all-empty' || '' }}
-
-      # Öffnungszeiten von den Webseiten nachtragen, wo OpenStreetMap keine kennt.
-      # Nur Groq (kostenlos), damit das Gemini-Kontingent für Speisekarten bleibt.
-      - name: Öffnungszeiten nachtragen
-        if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && github.event.inputs.google_alle != 'true' && (github.event.inputs.google_vergleich || '') == '' && (github.event.inputs.auswahl_bezahlt_usd || '') == '' && (github.event.inputs.uebersetzen_bezahlt_usd || '') == '' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.zeiten_12h || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && (github.event.inputs.overture || '') == '' && (github.event.inputs.overture_bezahlt_usd || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && (github.event.inputs.leere_bezahlt_usd || '') == '' && github.event.inputs.hours_max_cost_usd == '' && github.event.inputs.nur_ketten != 'true' && env.GROQ_API_KEY != '' && env.SUPABASE_URL != '' && (github.event.inputs.hours_backfill || '150') != '0' }}
-        continue-on-error: true
-        working-directory: crawler
-        run: python -m guenstig_crawler --hours-backfill ${{ github.event.inputs.hours_backfill || '150' }} --workers 3 --hours-minutes 20
 
       - name: Öffnungszeiten neu suchen (kostenlos, mit Klicks im Browser)
         if: ${{ github.event.inputs.zeiten_neu_suchen == 'true' && env.GROQ_API_KEY != '' && env.SUPABASE_URL != '' }}

@@ -719,6 +719,12 @@ def main(argv: list[str] | None = None) -> int:
         total, unknown, unsearched = store.count_without_hours_detail()
         print(f"Insgesamt {total} Lokale mit Gerichten, davon {unknown} ohne bekannte Öffnungszeiten "
               f"({unsearched} Webseiten noch nicht danach durchsucht)", file=sys.stderr)
+        queue = store.restaurants_needing_hours(20000)
+        print(f"Warteschlange Öffnungszeiten-Nachtrag: {len(queue)} Lokale", file=sys.stderr)
+        for r in rows:
+            if any(q["id"] == r["id"] for q in queue):
+                print(f"     {r['name']} steht in der Warteschlange (Platz "
+                      f"{[q['id'] for q in queue].index(r['id']) + 1})", file=sys.stderr)
         from .osm import search_osm
         hits = search_osm(args.suche_name, store.regions())
         for el in hits:

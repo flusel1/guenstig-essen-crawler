@@ -171,6 +171,21 @@ class SupabaseStore:
             if len(chunk) < page:
                 return rows
 
+    def _dishes_of_ids(self, ids: list[str], select: str) -> list[dict]:
+        """Gerichte zu vielen Lokalen, vollständig. Supabase liefert je Anfrage
+        höchstens 1000 Zeilen: 100 Lokale mit allen Gerichten 6–16 € sind oft
+        mehr, ohne Weiterblättern fehlten dann Lokale (sie galten als "ohne
+        Gerichte", z. B. beim Öffnungszeiten-Nachtrag, Dezember 2026)."""
+        rows: list[dict] = []
+        for i in range(0, len(ids), 100):
+            chunk = ids[i:i + 100]
+            rows.extend(self._all("dishes", {"select": select, "order": "id",
+                                             "restaurant_id": "in.(" + ",".join(chunk) + ")"}))
+        return rows
+
+    def _ids_with_dishes(self, ids: list[str]) -> set[str]:
+        return {row["restaurant_id"] for row in self._dishes_of_ids(ids, "restaurant_id")}
+
     def restaurants_for_refresh(self) -> list[dict]:
         """Alle Lokale mit Webseite, dazu ob sie Gerichte/Angebote haben und
         wann das früheste Angebot abläuft (für die Reihenfolge beim Auffrischen)."""
@@ -282,12 +297,7 @@ class SupabaseStore:
         rows = self._all("restaurants", {"select": "id", "order": "id",
                                          "and": f"(checked_at.gte.{start_iso},checked_at.lte.{end_iso})"})
         ids = [row["id"] for row in rows]
-        with_dishes: set[str] = set()
-        for i in range(0, len(ids), 100):
-            chunk = ids[i:i + 100]
-            d = self.session.get(f"{self.url}/dishes", params={
-                "select": "restaurant_id", "restaurant_id": "in.(" + ",".join(chunk) + ")"}, timeout=30)
-            with_dishes.update(row["restaurant_id"] for row in self._check(d).json())
+        with_dishes = self._ids_with_dishes(ids)
         empty = [x for x in ids if x not in with_dishes]
         for i in range(0, len(empty), 100):
             chunk = empty[i:i + 100]
@@ -306,12 +316,7 @@ class SupabaseStore:
         ids = [row["id"] for row in self._check(r).json()]
         if not ids:
             return 0
-        with_dishes: set[str] = set()
-        for i in range(0, len(ids), 100):
-            chunk = ids[i:i + 100]
-            d = self.session.get(f"{self.url}/dishes", params={
-                "select": "restaurant_id", "restaurant_id": "in.(" + ",".join(chunk) + ")"}, timeout=30)
-            with_dishes.update(row["restaurant_id"] for row in self._check(d).json())
+        with_dishes = self._ids_with_dishes(ids)
         empty = [x for x in ids if x not in with_dishes]
         for i in range(0, len(empty), 100):
             chunk = empty[i:i + 100]
@@ -322,12 +327,8 @@ class SupabaseStore:
     def dish_prices(self, ids: list[str]) -> dict[str, list[float]]:
         """restaurant_id -> Preise der gespeicherten Gerichte."""
         result: dict[str, list[float]] = {}
-        for i in range(0, len(ids), 100):
-            chunk = ids[i:i + 100]
-            r = self.session.get(f"{self.url}/dishes", params={
-                "select": "restaurant_id,price", "restaurant_id": "in.(" + ",".join(chunk) + ")"}, timeout=30)
-            for row in self._check(r).json():
-                result.setdefault(row["restaurant_id"], []).append(row["price"])
+        for row in self._dishes_of_ids(ids, "restaurant_id,price"):
+            result.setdefault(row["restaurant_id"], []).append(row["price"])
         return result
 
     def restaurants_in_box(self, lat: float, lng: float, radius_m: int) -> list[dict]:
@@ -364,12 +365,7 @@ class SupabaseStore:
                 break
             offset += len(rows)
             ids = [row["id"] for row in rows]
-            with_dishes: set[str] = set()
-            for i in range(0, len(ids), 100):
-                chunk = ids[i:i + 100]
-                d = self.session.get(f"{self.url}/dishes", params={
-                    "select": "restaurant_id", "restaurant_id": "in.(" + ",".join(chunk) + ")"}, timeout=30)
-                with_dishes.update(row["restaurant_id"] for row in self._check(d).json())
+            with_dishes = self._ids_with_dishes(ids)
             result.extend(row for row in rows if row["id"] in with_dishes)
         return result[:limit]
 
