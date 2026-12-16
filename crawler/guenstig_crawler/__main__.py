@@ -321,7 +321,7 @@ def run_supabase(args) -> int:
     return 0
 
 
-def hours_from_website(website: str, fetcher: PoliteFetcher, extractor) -> dict | None:
+def hours_from_website(website: str, fetcher: PoliteFetcher, extractor, verbose: bool = False) -> dict | None:
     """Öffnungszeiten von Startseite oder Kontaktseite lesen.
 
     Reihenfolge (billig zuerst): Startseite, Seite hinter einem Link wie
@@ -346,28 +346,34 @@ def hours_from_website(website: str, fetcher: PoliteFetcher, extractor) -> dict 
     if "html" not in home.headers.get("Content-Type", "text/html"):
         return {}
 
-    def from_html(html: str) -> dict:
+    def from_html(html: str, where: str = "") -> dict:
         hours = hours_from_jsonld(html)
         if hours:
             return hours
         snippet = hours_snippet(html)
-        return extractor.extract_hours(snippet) if snippet and extractor else {}
+        found = extractor.extract_hours(snippet) if snippet and extractor else {}
+        if verbose:
+            print(f"    [Zeiten {where}] Auszug ({len(snippet)} Zeichen): {snippet[:600]!r} => {found}",
+                  file=sys.stderr)
+        return found
 
     # Bestellshops laden ihren Inhalt per JavaScript: dann im Browser öffnen
     home_html, _ = _with_browser_if_needed(home.url, home.text)
-    hours = from_html(home_html)
+    hours = from_html(home_html, "Startseite")
     if hours:
         return hours
     link = find_hours_link(home_html, home.url)
+    if verbose:
+        print(f"    [Zeiten] Link zur Zeiten-/Kontaktseite: {link}", file=sys.stderr)
     page = fetcher.get(link) if link else None
     if page is not None and "html" in page.headers.get("Content-Type", "text/html"):
-        hours = from_html(_with_browser_if_needed(page.url, page.text)[0])
+        hours = from_html(_with_browser_if_needed(page.url, page.text)[0], "Unterseite")
         if hours:
             return hours
     clicked = render(home.url, click_hours=True)
     if clicked:
         print("    Öffnungszeiten: Knöpfe im Browser angeklickt", file=sys.stderr)
-        return from_html(clicked)
+        return from_html(clicked, "Browser")
     return {}
 
 
@@ -765,7 +771,7 @@ def main(argv: list[str] | None = None) -> int:
             for d in dishes[:40]:
                 extra = {k: v for k, v in d.items() if k not in ("name", "price") and v}
                 print(f"   {d['price']:6.2f} €  {d['name']}  {extra}", file=sys.stderr)
-        print(f"=> Öffnungszeiten laut Webseite: {hours_from_website(args.test_url, fetcher, extractor)}",
+        print(f"=> Öffnungszeiten laut Webseite: {hours_from_website(args.test_url, fetcher, extractor, verbose=True)}",
               file=sys.stderr)
         return 0
     if args.translate:
