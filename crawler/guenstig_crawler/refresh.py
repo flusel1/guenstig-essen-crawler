@@ -17,7 +17,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timezone
 
-from .extract import ALL_DISHES_SINCE, MAX_PRICE, MIN_PRICE, OLD_LIMIT, QuotaExhausted, keep_cheapest
+from .extract import ALL_DISHES_SINCE, MAX_PRICE, MIN_PRICE, OLD_LIMIT, QuotaExhausted, is_scanned_pdf, keep_cheapest
 from .fetch import PoliteFetcher, collect_menu_sources, has_prices, site_key
 from .osm import CHAINS
 
@@ -132,15 +132,19 @@ def merge_dishes(old: list[dict], new_by_source: dict[str, list[dict]], urls: se
 def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
                 max_ai_calls: int = 200, max_per_restaurant: int = 0,
                 fetcher_factory=PoliteFetcher, stop_without_ai: bool = False,
-                only_rerun: bool = False, keep=None) -> dict:
+                only_rerun: bool = False, keep=None, only_scans: bool = False) -> dict:
     """stop_without_ai: Lauf beenden, sobald keine KI mehr verfügbar ist
     (bezahlter Lauf: Guthaben/Deckel erreicht, ohne KI bringt er nichts mehr).
-    only_rerun: nur Lokale mit alter Auswahl neu auswerten (bezahlter Nachlese-Lauf)."""
+    only_rerun: nur Lokale mit alter Auswahl neu auswerten (bezahlter Nachlese-Lauf).
+    only_scans: alle Lokale mit PDF-Karte abrufen (auch nicht fällige) und eingescannte
+    PDFs neu auswerten, auch wenn sie sich nicht geändert haben (einmalig nach PR #13)."""
     start = time.monotonic()
     rows = [r for r in store.restaurants_for_refresh() if not is_chain_site(r["website"])]
     todo = due_in_order(rows)
     if only_rerun:
         todo = [r for r in todo if needs_rerun(r, max_per_restaurant)]
+    if only_scans:
+        todo = [r for r in rows if has_pdf_source(r)]
     if keep is not None:  # z. B. nur neue Overture-Lokale in bestimmten Regionen
         todo = [r for r in todo if keep(r)]
     groups = group_by_site(todo)
@@ -182,7 +186,8 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
             if not sources:  # Webseite gerade nicht erreichbar: Gerichte behalten, später erneut
                 stats["offline"] += len(group)
                 continue
-            _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant)
+            _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant,
+                    force_scans=only_scans)
             if stop_without_ai and ai_left[0] <= 0:
                 print("Keine KI mehr verfügbar, bezahlter Lauf endet", file=sys.stderr)
                 stop.set()
@@ -198,7 +203,13 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
     return stats
 
 
-def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant) -> None:
+def has_pdf_source(r: dict) -> bool:
+    """Wurde beim letzten Abruf eine PDF-Karte gelesen (am Fingerabdruck erkannt)?"""
+    return any(u.lower().split("?")[0].split("#")[0].endswith(".pdf") for u in (r.get("fingerprint") or {}))
+
+
+def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant,
+            force_scans: bool = False) -> None:
     first = group[0]
     old_prints = first.get("fingerprint") or {}
     prints = {s.url: s.price_fingerprint for s in sources}
@@ -206,6 +217,8 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
         changed = list(sources)  # alte Auswahl mit Gerichten unter 6 €: alles neu auswerten
     else:
         changed = [s for s in sources if not s.same_as(old_prints.get(s.url))]
+    if force_scans:  # eingescannte Karten noch einmal (jetzt in hoher Auflösung) lesen
+        changed += [s for s in sources if s not in changed and is_scanned_pdf(s)]
     if not changed:
         for r in group:
             _save(store, r, prints, None, stats)

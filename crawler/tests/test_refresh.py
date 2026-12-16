@@ -313,3 +313,43 @@ def test_reread_by_name_keeps_all_dishes_6_to_16():
     finally:
         mod.collect_menu_sources = orig
     assert len(store.saved[0][2]) == 15
+
+
+def test_only_scans_rereads_unchanged_scanned_pdfs():
+    """Einmal-Lauf nach PR #13: eingescannte PDF-Karten erneut (hohe Auflösung) lesen,
+    auch wenn sie sich nicht geändert haben und das Lokal noch nicht fällig ist."""
+    import guenstig_crawler.refresh as mod
+    from test_pdf_text import _pdf_with_text
+
+    scan = MenuSource("https://scan.de/Speisenkarte.pdf", "pdf", data=b"%PDF-1.4 nur ein Bild")
+    text_pdf = MenuSource("https://text.de/karte.pdf", "pdf",
+                          data=_pdf_with_text("Schweinebraten mit Knoedel und Salat 12,90 Euro " * 3))
+    fresh = iso(0)
+    rows = [row("scan", "https://scan.de", {scan.url: scan.price_fingerprint}),
+            row("text", "https://text.de", {text_pdf.url: text_pdf.price_fingerprint}),
+            row("html", "https://html.de", {"https://html.de": "p:x"})]
+    for r in rows:
+        r["checked_at"] = fresh  # nicht fällig
+    sources = {"https://scan.de": [scan], "https://text.de": [text_pdf]}
+    store = FakeStore(rows)
+    ex = FakeExtractor()
+    orig = mod.collect_menu_sources
+    asked = []
+    mod.collect_menu_sources = lambda website, fetcher: asked.append(website) or sources[website]
+    try:
+        stats = rf.run_refresh(store, ex, workers=2, fetcher_factory=object, only_scans=True)
+    finally:
+        mod.collect_menu_sources = orig
+    assert sorted(asked) == ["https://scan.de", "https://text.de"]  # nur Lokale mit PDF
+    assert ex.calls == 1 and stats["updated"] == 1 and stats["unchanged"] == 1
+    saved = {i: d for i, _, d in store.saved}
+    assert [d["name"] for d in saved["scan"]] == ["Neues Schnitzel"] and saved["text"] is None
+    # ohne den Schalter: nichts fällig, nichts gelesen
+    store2 = FakeStore([dict(r) for r in rows])
+    assert rf.run_refresh(store2, FakeExtractor(), workers=2, fetcher_factory=object)["checked"] == 0
+
+
+def test_has_pdf_source():
+    assert rf.has_pdf_source({"fingerprint": {"https://x.de/a/Karte.PDF?v=2": "p:1"}})
+    assert not rf.has_pdf_source({"fingerprint": {"https://x.de/": "p:1"}})
+    assert not rf.has_pdf_source({"fingerprint": None})
