@@ -232,3 +232,44 @@ def test_kategorie_beim_speichern_und_ohne_spalte():
     s.post = post
     st.save_restaurant(r, {"w": "abc"}, [{"name": "Pizza Salami", "price": 9.9}])
     assert "kind" not in posts[-1][0] and not st.kind_column
+
+
+class PagingSession(FakeSession):
+    """Wie Supabase: höchstens 1000 Zeilen je Anfrage."""
+
+    def __init__(self, restaurants, dishes):
+        super().__init__()
+        self.restaurants, self.dishes = restaurants, dishes
+
+    def get(self, url, **kw):
+        self.calls.append(("GET", url, kw))
+        p = kw.get("params", {})
+        if url.endswith("/dishes"):
+            ids = p["restaurant_id"][4:-1].split(",")
+            rows = [d for d in self.dishes if d["restaurant_id"] in ids]
+        else:
+            rows = self.restaurants
+        off = int(p.get("offset", 0))
+        return Resp(rows[off:off + min(int(p.get("limit", 1000)), 1000)])
+
+
+def test_lokale_mit_vielen_gerichten_gehen_nicht_verloren():
+    # 100 Lokale mit je 12 Gerichten = 1200 Zeilen: früher wurden nur die
+    # ersten 1000 gelesen und die letzten Lokale galten als "ohne Gerichte"
+    # (Behlerhaisl bekam deshalb nie Öffnungszeiten von der Webseite).
+    rest = [{"id": f"osm-node-{i:03d}", "name": f"L{i}", "website": "w"} for i in range(100)]
+    dishes = [{"restaurant_id": r["id"], "price": 9.0} for r in rest for _ in range(12)]
+    s = PagingSession(rest, dishes)
+    st = SupabaseStore("https://x.supabase.co", "geheim", session=s)
+    assert len(st.restaurants_needing_hours(500)) == 100
+    prices = st.dish_prices([r["id"] for r in rest])
+    assert len(prices) == 100 and all(len(v) == 12 for v in prices.values())
+
+
+def test_forget_empty_since_loescht_keine_lokale_mit_gerichten():
+    rest = [{"id": f"osm-node-{i:03d}"} for i in range(100)]
+    dishes = [{"restaurant_id": r["id"], "price": 9.0} for r in rest for _ in range(12)]
+    s = PagingSession(rest, dishes)
+    st = SupabaseStore("https://x.supabase.co", "geheim", session=s)
+    assert st.forget_empty_since("2026-12-01T00:00:00Z") == 0
+    assert not [c for c in s.calls if c[0] == "DELETE"]

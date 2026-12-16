@@ -98,6 +98,7 @@ def test_recheck_empty_can_keep_fingerprint(monkeypatch):
     s = Session()
     st = SupabaseStore("https://x.supabase.co", "k", session=s)
     monkeypatch.setattr(st, "_all", lambda *a, **k: [{"id": "a"}, {"id": "b"}])
+    monkeypatch.setattr(st, "_ids_with_dishes", lambda ids: {"a"})
     assert st.recheck_empty_between("2000-01-01", "2100-01-01", keep_fingerprint=True) == 1
     assert s.patches == [{"checked_at": None}]
     st.recheck_empty_between("2000-01-01", "2100-01-01")

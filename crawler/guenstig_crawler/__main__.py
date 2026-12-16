@@ -321,7 +321,7 @@ def run_supabase(args) -> int:
     return 0
 
 
-def hours_from_website(website: str, fetcher: PoliteFetcher, extractor) -> dict | None:
+def hours_from_website(website: str, fetcher: PoliteFetcher, extractor, verbose: bool = False) -> dict | None:
     """Öffnungszeiten von Startseite oder Kontaktseite lesen.
 
     Reihenfolge (billig zuerst): Startseite, Seite hinter einem Link wie
@@ -346,29 +346,56 @@ def hours_from_website(website: str, fetcher: PoliteFetcher, extractor) -> dict 
     if "html" not in home.headers.get("Content-Type", "text/html"):
         return {}
 
-    def from_html(html: str) -> dict:
+    def from_html(html: str, where: str = "") -> dict:
         hours = hours_from_jsonld(html)
         if hours:
             return hours
         snippet = hours_snippet(html)
-        return extractor.extract_hours(snippet) if snippet and extractor else {}
+        found = extractor.extract_hours(snippet) if snippet and extractor else {}
+        if verbose:
+            print(f"    [Zeiten {where}] Auszug ({len(snippet)} Zeichen): {snippet[:600]!r} => {found}",
+                  file=sys.stderr)
+        return found
 
     # Bestellshops laden ihren Inhalt per JavaScript: dann im Browser öffnen
     home_html, _ = _with_browser_if_needed(home.url, home.text)
-    hours = from_html(home_html)
+    hours = from_html(home_html, "Startseite")
     if hours:
         return hours
     link = find_hours_link(home_html, home.url)
+    if verbose:
+        print(f"    [Zeiten] Link zur Zeiten-/Kontaktseite: {link}", file=sys.stderr)
     page = fetcher.get(link) if link else None
     if page is not None and "html" in page.headers.get("Content-Type", "text/html"):
-        hours = from_html(_with_browser_if_needed(page.url, page.text)[0])
+        hours = from_html(_with_browser_if_needed(page.url, page.text)[0], "Unterseite")
         if hours:
             return hours
     clicked = render(home.url, click_hours=True)
     if clicked:
         print("    Öffnungszeiten: Knöpfe im Browser angeklickt", file=sys.stderr)
-        return from_html(clicked)
+        return from_html(clicked, "Browser")
     return {}
+
+
+def fill_missing_hours(store, extractor, rows: list[dict], fetcher=None) -> int:
+    """Beim Neu-Einlesen einzelner Lokale auch fehlende Öffnungszeiten sofort
+    von der Webseite holen, statt auf den täglichen Nachtrag zu warten
+    (Behlerhaisl, 16.12.2026: stand auf Platz 2.541 der Warteschlange)."""
+    if len(rows) > 10:
+        return 0
+    fetcher = fetcher or PoliteFetcher()
+    found = 0
+    for r in rows:
+        if r.get("hours") or r.get("web_hours") or not (r.get("website") or "").strip():
+            continue
+        hours = hours_from_website(r["website"], fetcher, extractor)
+        if hours is None:
+            print(f"  {r['name']}: Webseite nicht erreichbar, Öffnungszeiten später", file=sys.stderr)
+            continue
+        store.save_web_hours(r["id"], hours)
+        found += bool(hours)
+        print(f"  {r['name']}: Öffnungszeiten {hours or 'nicht gefunden'}", file=sys.stderr)
+    return found
 
 
 def run_hours_backfill(args) -> int:
@@ -676,6 +703,7 @@ def main(argv: list[str] | None = None) -> int:
                         entries=nachtrag_by_name(args.neu_einlesen)):
             return 0  # neuer Nachtrag eben eingelesen, nicht doppelt auswerten
         reread_by_name(store, extractor, args.neu_einlesen)
+        fill_missing_hours(store, extractor, store.find_by_name(args.neu_einlesen))
         return 0
     if args.statistik:
         from .refresh import selection_stats
@@ -710,9 +738,15 @@ def main(argv: list[str] | None = None) -> int:
                                                "validFrom", "validTo", "source") if d.get(k)}
                 print(f"     {d['price']:6.2f} €  {d['name']} [{d['category']}] {extra or ''}", file=sys.stderr)
         print(f"{len(rows)} Lokale gefunden", file=sys.stderr)
-        total, unknown = store.count_without_hours()
-        print(f"Insgesamt {total} Lokale mit Gerichten, davon {unknown} ohne bekannte Öffnungszeiten",
-              file=sys.stderr)
+        total, unknown, unsearched = store.count_without_hours_detail()
+        print(f"Insgesamt {total} Lokale mit Gerichten, davon {unknown} ohne bekannte Öffnungszeiten "
+              f"({unsearched} Webseiten noch nicht danach durchsucht)", file=sys.stderr)
+        queue = store.restaurants_needing_hours(20000)
+        print(f"Warteschlange Öffnungszeiten-Nachtrag: {len(queue)} Lokale", file=sys.stderr)
+        for r in rows:
+            if any(q["id"] == r["id"] for q in queue):
+                print(f"     {r['name']} steht in der Warteschlange (Platz "
+                      f"{[q['id'] for q in queue].index(r['id']) + 1})", file=sys.stderr)
         from .osm import search_osm
         hits = search_osm(args.suche_name, store.regions())
         for el in hits:
@@ -765,7 +799,7 @@ def main(argv: list[str] | None = None) -> int:
             for d in dishes[:40]:
                 extra = {k: v for k, v in d.items() if k not in ("name", "price") and v}
                 print(f"   {d['price']:6.2f} €  {d['name']}  {extra}", file=sys.stderr)
-        print(f"=> Öffnungszeiten laut Webseite: {hours_from_website(args.test_url, fetcher, extractor)}",
+        print(f"=> Öffnungszeiten laut Webseite: {hours_from_website(args.test_url, fetcher, extractor, verbose=True)}",
               file=sys.stderr)
         return 0
     if args.translate:
