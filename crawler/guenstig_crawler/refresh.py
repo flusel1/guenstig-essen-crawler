@@ -199,7 +199,8 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
     print(f"Fertig in {minutes:.0f} Min.: {stats['checked']} Lokale geprüft, davon "
           f"{stats['unchanged']} unverändert und {stats['updated']} neu ausgewertet "
           f"({stats['ai_calls']} KI-Aufrufe); {stats['skipped']} geändert, aber KI-Kontingent leer; "
-          f"{stats['offline']} Webseiten nicht erreichbar", file=sys.stderr)
+          f"{stats['offline']} Webseiten nicht erreichbar"
+          + (f"; {stats.get('ohne_scan', 0)} ohne eingescannte Karte" if only_scans else ""), file=sys.stderr)
     return stats
 
 
@@ -217,8 +218,18 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
         changed = list(sources)  # alte Auswahl mit Gerichten unter 6 €: alles neu auswerten
     else:
         changed = [s for s in sources if not s.same_as(old_prints.get(s.url))]
-    if force_scans:  # eingescannte Karten noch einmal (jetzt in hoher Auflösung) lesen
-        changed += [s for s in sources if s not in changed and is_scanned_pdf(s)]
+    if force_scans:
+        # Nur eingescannte Karten noch einmal (jetzt in hoher Auflösung) lesen. Andere
+        # Änderungen bleiben für den täglichen Gratis-Lauf: deren alte Fingerabdrücke
+        # behalten, damit er sie weiterhin als geändert erkennt.
+        changed = [s for s in sources if is_scanned_pdf(s)]
+        if not changed:
+            stats["ohne_scan"] = stats.get("ohne_scan", 0) + len(group)
+            return
+        scan_urls = {s.url for s in changed}
+        prints = {u: (fp if u in scan_urls else old_prints.get(u)) for u, fp in prints.items()}
+        prints = {u: fp for u, fp in prints.items() if fp}
+        print(f"  {first['name']}: Scan {', '.join(sorted(scan_urls))}", file=sys.stderr)
     if not changed:
         for r in group:
             _save(store, r, prints, None, stats)

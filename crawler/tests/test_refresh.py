@@ -341,9 +341,9 @@ def test_only_scans_rereads_unchanged_scanned_pdfs():
     finally:
         mod.collect_menu_sources = orig
     assert sorted(asked) == ["https://scan.de", "https://text.de"]  # nur Lokale mit PDF
-    assert ex.calls == 1 and stats["updated"] == 1 and stats["unchanged"] == 1
+    assert ex.calls == 1 and stats["updated"] == 1 and stats["ohne_scan"] == 1
     saved = {i: d for i, _, d in store.saved}
-    assert [d["name"] for d in saved["scan"]] == ["Neues Schnitzel"] and saved["text"] is None
+    assert [d["name"] for d in saved["scan"]] == ["Neues Schnitzel"] and "text" not in saved
     # ohne den Schalter: nichts fällig, nichts gelesen
     store2 = FakeStore([dict(r) for r in rows])
     assert rf.run_refresh(store2, FakeExtractor(), workers=2, fetcher_factory=object)["checked"] == 0
@@ -353,3 +353,24 @@ def test_has_pdf_source():
     assert rf.has_pdf_source({"fingerprint": {"https://x.de/a/Karte.PDF?v=2": "p:1"}})
     assert not rf.has_pdf_source({"fingerprint": {"https://x.de/": "p:1"}})
     assert not rf.has_pdf_source({"fingerprint": None})
+
+
+def test_only_scans_leaves_other_changes_for_daily_run():
+    """Geänderte normale Seite neben einem Scan: nicht bezahlt auswerten, alter
+    Fingerabdruck bleibt, damit der tägliche Lauf sie als geändert erkennt."""
+    import guenstig_crawler.refresh as mod
+    scan = MenuSource("https://s.de/scan.pdf", "pdf", data=b"%PDF bild")
+    page = MenuSource("https://s.de/", "html", text=MENU)
+    new_pdf = MenuSource("https://s.de/neu.pdf", "pdf", data=b"%PDF neu")  # auch Scan
+    store = FakeStore([row("s", "https://s.de", {scan.url: "p:altscan", page.url: "p:altseite"})])
+    ex = FakeExtractor()
+    orig = mod.collect_menu_sources
+    mod.collect_menu_sources = lambda website, fetcher: [page, scan, new_pdf]
+    try:
+        rf.run_refresh(store, ex, workers=1, fetcher_factory=object, only_scans=True)
+    finally:
+        mod.collect_menu_sources = orig
+    assert ex.calls == 2  # nur die beiden Scans
+    _, prints, _ = store.saved[0]
+    assert prints == {page.url: "p:altseite", scan.url: scan.price_fingerprint,
+                      new_pdf.url: new_pdf.price_fingerprint}
