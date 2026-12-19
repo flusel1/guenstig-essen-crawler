@@ -223,5 +223,14 @@
     "phone": "+49893514808",
     "website": "https://trattoria-lagiara2.eatbu.com/",
     "hinweis": "Webseiten-Suche FFB/München 15.12.2026: alte Webseite ohne Gerichte (http://www.trattoria-lagiara.de/?La_Giara_II)"
+  },
+  {
+    "id": "osm-node-3286870061",
+    "name": "Grüner Brauhaus",
+    "lat": 49.47088,
+    "lng": 10.98715,
+    "address": "Comödien-Platz 1, 90762 Fürth",
+    "website": "https://www.gruener-brauhaus.com/speisekarte",
+    "hinweis": "OSM-Webseite gruener-brauhaus.de ist nicht erreichbar; Speisekarte liegt auf gruener-brauhaus.com"
   }
 ]
