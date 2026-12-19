@@ -236,6 +236,8 @@ jobs:
       - name: Eingescannte PDF-Karten neu einlesen (bezahlte Gemini-KI mit Kostendeckel)
         if: ${{ (github.event.inputs.scans_bezahlt_usd || '') != '' }}
         working-directory: crawler
+        env:
+          SCANS_SKIP_FILE: scan_schon_gelesen.txt
         run: python -m guenstig_crawler --refresh --only-scans --workers 24 --refresh-minutes 320 --refresh-ai-calls 100000 --paid-usd ${{ github.event.inputs.scans_bezahlt_usd }}
 
       - name: Übersetzen (bezahlte Gemini-KI mit Kostendeckel)

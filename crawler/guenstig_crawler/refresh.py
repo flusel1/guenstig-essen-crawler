@@ -145,6 +145,12 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
         todo = [r for r in todo if needs_rerun(r, max_per_restaurant)]
     if only_scans:
         todo = [r for r in rows if has_pdf_source(r)]
+        import os
+        skip_file = os.environ.get("SCANS_SKIP_FILE", "")
+        if skip_file and os.path.exists(skip_file):  # schon gelesen: nicht doppelt bezahlen
+            done = {line.strip() for line in open(skip_file, encoding="utf-8") if line.strip()}
+            todo = [r for r in todo if r["name"] not in done]
+            print(f"Scan-Lauf: {len(done)} schon gelesene Namen übersprungen", file=sys.stderr)
     if keep is not None:  # z. B. nur neue Overture-Lokale in bestimmten Regionen
         todo = [r for r in todo if keep(r)]
     groups = group_by_site(todo)
