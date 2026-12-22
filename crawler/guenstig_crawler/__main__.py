@@ -481,6 +481,10 @@ def run_hours_backfill(args) -> int:
     cost = f", Kosten ca. {extractor.cost_usd:.2f} $" if paid else ""
     print(f"Fertig: bei {stats['found']} von {stats['done']} Lokalen Öffnungszeiten gefunden{cost}",
           file=sys.stderr)
+    if not paid and not stop.is_set():  # Zeiten im Webseiten-Text, die sich geändert haben
+        from .zeiten_text import run as run_zeiten_text
+        run_zeiten_text(store, extractor, only_changed=True, limit=args.hours_backfill,
+                        max_minutes=args.hours_minutes, workers=3)
     return 0
 
 
@@ -624,9 +628,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--bulk-regions", default="", help="nur diese Regionen (Komma-getrennt)")
     ap.add_argument("--max-cost-usd", type=float, default=1.0, help="Kostendeckel für --bulk")
     ap.add_argument("--workers", type=int, default=6, help="parallele Lokale bei --bulk")
-    ap.add_argument("--zeiten-12h", default="", choices=["", "pruefen", "zuruecksetzen", "vergleichen"],
+    ap.add_argument("--zeiten-12h", default="", choices=["", "pruefen", "zuruecksetzen", "vergleichen",
+                                                              "texte_probe", "texte_lesen"],
                     help="Webseiten-Zeiten mit altem AM/PM-Lesefehler zeigen bzw. zum Neueinlesen löschen; "
-                         "vergleichen = OSM-Zeiten mit den Webseiten vergleichen (ohne KI, speichert nichts)")
+                         "vergleichen = OSM-Zeiten mit den Webseiten vergleichen (ohne KI, speichert nichts); "
+                         "texte_probe/texte_lesen = Zeiten aus dem Text der Webseite mit bezahlter "
+                         "Gemini-KI lesen (probe: 40 Lokale, speichert nichts)")
     ap.add_argument("--hours-recheck", action="store_true",
                     help="Lokale, bei denen bisher keine Öffnungszeiten gefunden wurden, erneut prüfen")
     ap.add_argument("--hours-minutes", type=float, default=25, help="Zeitlimit für den Öffnungszeiten-Nachtrag")
@@ -772,6 +779,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.zeiten_12h == "vergleichen":
         from .zeiten_vergleich import run as run_zeiten_vergleich
         run_zeiten_vergleich(SupabaseStore())
+        return 0
+    if args.zeiten_12h in ("texte_probe", "texte_lesen"):
+        from .extract import GeminiExtractor
+        from .zeiten_text import PROBE_COUNT, run as run_zeiten_text
+        run_zeiten_text(SupabaseStore(), GeminiExtractor(),
+                        probe=PROBE_COUNT if args.zeiten_12h == "texte_probe" else 0)
         return 0
     if args.zeiten_12h:
         from .website_hours import looks_like_12h_misread

@@ -189,8 +189,9 @@ class SupabaseStore:
     def restaurants_for_refresh(self) -> list[dict]:
         """Alle Lokale mit Webseite, dazu ob sie Gerichte/Angebote haben und
         wann das früheste Angebot abläuft (für die Reihenfolge beim Auffrischen)."""
+        extra = ",web_hours_text" if self.has_text_column() else ""
         rows = self._all("restaurants", {
-            "select": "id,name,lat,lng,address,phone,website,hours,web_hours,fingerprint,checked_at",
+            "select": "id,name,lat,lng,address,phone,website,hours,web_hours,fingerprint,checked_at" + extra,
             "website": "neq.", "order": "id"})
         info: dict[str, dict] = {}
         for d in self._all("dishes", {"select": "restaurant_id,name,price,days,time_from,valid_from,valid_to,special,checked",
@@ -371,7 +372,8 @@ class SupabaseStore:
 
     def restaurants_with_osm_hours(self) -> list[dict]:
         """Lokale mit Gerichten, Webseite und Öffnungszeiten aus OSM (nur lesen)."""
-        rows = self._all("restaurants", {"select": "id,name,address,website,hours",
+        extra = ",web_hours_text" if self.has_text_column() else ""
+        rows = self._all("restaurants", {"select": "id,name,address,website,hours,web_hours" + extra,
                                          "hours": "neq.{}", "website": "neq.", "order": "id"})
         rows = [r for r in rows if r.get("hours") and (r.get("website") or "").strip()]
         with_dishes = self._ids_with_dishes([r["id"] for r in rows])
@@ -404,6 +406,24 @@ class SupabaseStore:
         """Haupt-Öffnungszeiten setzen (sonst aus OSM), z. B. von Hand geprüfte."""
         r = self.session.patch(f"{self.url}/restaurants", params={"id": f"eq.{restaurant_id}"},
                                json={"hours": hours}, timeout=30)
+        self._check(r)
+
+    def has_text_column(self) -> bool:
+        """Gibt es die Spalte web_hours_text schon (supabase/webseiten_zeiten_text.sql)?"""
+        r = self.session.get(f"{self.url}/restaurants",
+                             params={"select": "web_hours_text", "limit": "1"}, timeout=30)
+        return r.status_code < 300
+
+    def save_text_hours(self, restaurant_id: str, hours: dict | None, text: str | None) -> None:
+        """Aus dem Webseiten-Text gelesene Zeiten mit dem Fingerabdruck des Textes."""
+        r = self.session.patch(f"{self.url}/restaurants", params={"id": f"eq.{restaurant_id}"},
+                               json={"web_hours": hours or None, "web_hours_text": text}, timeout=30)
+        self._check(r)
+
+    def mark_text_hours_changed(self, restaurant_id: str) -> None:
+        """Text geändert: Zeiten behalten, der tägliche Nachtrag liest sie neu."""
+        r = self.session.patch(f"{self.url}/restaurants", params={"id": f"eq.{restaurant_id}"},
+                               json={"web_hours_text": "neu"}, timeout=30)
         self._check(r)
 
     def save_web_hours(self, restaurant_id: str, hours: dict | None) -> None:

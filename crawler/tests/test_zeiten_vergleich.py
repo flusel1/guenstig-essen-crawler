@@ -80,6 +80,9 @@ def test_usable_schema_hours():
     assert gut({"2": [["05:00", "09:00"]], "3": [["05:00", "09:00"]]}) == {}  # AM/PM-Fehler
 
 
+EXTRA_METHODEN: dict = {}  # von test_zeiten_text.py gesetzt
+
+
 def _refresh(monkeypatch, rows):
     from guenstig_crawler import refresh as mod
     from guenstig_crawler.fetch import MenuSource
@@ -101,6 +104,8 @@ def _refresh(monkeypatch, rows):
         return [MenuSource(website, "html", text="", html=page.text, final_url=page.url)] if page else []
 
     monkeypatch.setattr(mod, "collect_menu_sources", sources)
+    for name, f in EXTRA_METHODEN.items():
+        setattr(Store, name, f)
     store = Store()
     store.zeiten, store.karten = [], []
     mod.run_refresh(store, None, workers=1, fetcher_factory=Fetcher)

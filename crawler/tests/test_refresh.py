@@ -145,7 +145,7 @@ def test_store_restaurants_for_refresh():
         headers: dict = {}
 
         def get(self, url, params=None, **kw):
-            if params["offset"] != "0":
+            if params.get("offset", "0") != "0":
                 return R([])
             if url.endswith("/restaurants"):
                 return R([{"id": "a", "website": "w"}, {"id": "b", "website": "w2"}])

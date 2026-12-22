@@ -130,21 +130,30 @@ def usable_schema_hours(hours: dict) -> dict[str, list[list[str]]]:
     return clean
 
 
-def schema_hours(home_html: str, home_url: str, fetcher) -> dict | None:
-    """Glaubwürdige schema.org-Zeiten von der Startseite, sonst von der Seite
-    "Öffnungszeiten"/"Kontakt". Ohne KI. {} = keine, None = gerade nicht lesbar."""
+def read_hours(home_html: str, home_url: str, fetcher) -> tuple[dict | None, str]:
+    """(Zeiten, Textauszug) von der Startseite und der Seite "Öffnungszeiten"/
+    "Kontakt". Ohne KI: Zeiten nur, wenn sie maschinenlesbar (schema.org) und
+    glaubwürdig sind, sonst {}; None = Unterseite gerade nicht lesbar. Der
+    Auszug enthält die Zeiten, die nur im Text stehen."""
     hours = usable_schema_hours(hours_from_jsonld(home_html))
     if hours:
-        return hours
+        return hours, ""
+    snippet = hours_snippet(home_html)
     link = find_hours_link(home_html, home_url)
     if not link:
-        return {}
+        return {}, snippet
     page = fetcher.get(link)
     if page is None:
-        return None
+        return None, snippet
     if "html" not in page.headers.get("Content-Type", "text/html"):
-        return {}
-    return usable_schema_hours(hours_from_jsonld(page.text))
+        return {}, snippet
+    hours = usable_schema_hours(hours_from_jsonld(page.text))
+    if hours:
+        return hours, ""
+    more = hours_snippet(page.text)
+    if more and more != snippet:
+        snippet = (snippet + "\n---\n" + more) if snippet else more
+    return {}, snippet
 
 
 def all_text(html: str) -> str:

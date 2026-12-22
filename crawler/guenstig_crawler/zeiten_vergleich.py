@@ -78,15 +78,20 @@ def _format(hours: dict) -> str:
                      for d in sorted(hours))
 
 
-def run(store, *, workers: int = 32, max_minutes: float = 120, fetcher_factory=PoliteFetcher) -> dict:
-    rows = store.restaurants_with_osm_hours()
-    # Gemeinsame Webseite mehrerer Filialen: Zeiten lassen sich keinem Lokal zuordnen
+def comparable(rows: list[dict]) -> list[dict]:
+    """Ohne Ketten und Filialen mit gemeinsamer Webseite: deren Zeiten lassen
+    sich keinem einzelnen Lokal zuordnen."""
     count: dict[str, int] = {}
     for r in rows:
         count[site_key(r["website"])] = count.get(site_key(r["website"]), 0) + 1
     chains = tuple(site_key(c["website"]) for c in CHAINS.values())
-    todo = [r for r in rows if count[site_key(r["website"])] == 1
+    return [r for r in rows if count[site_key(r["website"])] == 1
             and not site_key(r["website"]).startswith(chains)]
+
+
+def run(store, *, workers: int = 32, max_minutes: float = 120, fetcher_factory=PoliteFetcher) -> dict:
+    rows = store.restaurants_with_osm_hours()
+    todo = comparable(rows)
     print(f"Zeiten-Vergleich: {len(rows)} Lokale mit Gerichten, OSM-Zeiten und Webseite, "
           f"davon {len(rows) - len(todo)} Filialen mit gemeinsamer Webseite (nicht vergleichbar)",
           file=sys.stderr)
