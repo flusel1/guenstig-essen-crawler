@@ -221,6 +221,10 @@ class GeminiExtractor:
                 parts = [{"text": with_snippet(prompt, snippet)},
                          {"inline_data": {"mime_type": "application/pdf",
                                           "data": base64.b64encode(source.data).decode()}}]
+            elif source.kind == "images":
+                parts = [{"text": with_snippet(prompt, snippet)}] + [
+                    {"inline_data": {"mime_type": mime, "data": base64.b64encode(data).decode()}}
+                    for mime, data in source.images]
             else:
                 parts = [{"text": with_snippet(prompt + "\n--- INHALT ---\n"
                                                + mark_portion_sections(trim_to_prices(source.text))[:MAX_TEXT_CHARS], snippet)}]
@@ -232,8 +236,8 @@ class GeminiExtractor:
                 "responseSchema": schema,
             },
         }
-        if source is not None and source.kind == "pdf" and is_scanned_pdf(source):
-            # Eingescannte Karte (nur Bild, kein Text): in hoher Auflösung ansehen, sonst
+        if source is not None and (source.kind == "images" or is_scanned_pdf(source)):
+            # Fotos oder eingescannte Karte (nur Bild, kein Text): in hoher Auflösung ansehen, sonst
             # übersieht die KI Zeilen in kleiner Schrift (Fall Pfälzer Residenz Weinstube,
             # A3-Scan mit zwei Spalten: Saumagen 15,90 € fehlte, 16.12.2026)
             body["generationConfig"]["mediaResolution"] = "MEDIA_RESOLUTION_HIGH"
@@ -506,7 +510,7 @@ class GroqExtractor:
     def extract_with_hours(self, source: MenuSource, snippet: str = "") -> tuple[list[dict], dict]:
         text = self._text(source)
         if not text.strip():
-            raise ValueError("kein lesbarer Text (z. B. eingescannte PDF)")
+            raise ValueError("kein lesbarer Text (z. B. eingescannte PDF oder Fotos)")
         prompt = PROMPT.format(today=self.today.isoformat(),
                                weekday=WEEKDAYS[self.today.weekday()])
         prompt += ('\nAntworte NUR mit JSON in der Form {"dishes": [ {"name": ..., "price": ..., '

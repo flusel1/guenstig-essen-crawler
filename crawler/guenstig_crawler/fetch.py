@@ -10,7 +10,7 @@ import re
 import sys
 import time
 import urllib.robotparser
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlparse
 
 import requests
@@ -28,6 +28,13 @@ MAX_PAGES_PER_SITE = 4
 MAX_SUBPAGE_PDFS = 3  # z. B. Speisen-, Wochen- und Tageskarte (Pfälzer Residenz Weinstube)
 NO_FOOD_PDF_WORDS = ("wein", "getränk", "getraenk", "drink", "allergen", "zusatzstoff", "impressum", "agb")
 MAX_BYTES = 8_000_000
+# Speisekarten, die nur als Fotos auf der Seite stehen (Wirtshaus in Gröbenzell, 22.12.2026)
+IMAGE_PAGE_WORDS = ("karte", "speise", "menu", "menü", "mittag", "lunch", "gericht")
+IMAGE_NAME_WORDS = ("speise", "mittag", "wochenkarte", "tageskarte")
+MAX_MENU_IMAGES = 15
+MIN_IMAGE_BYTES = 40_000  # kleiner: Logo, Symbol, Vorschaubild
+MAX_IMAGES_BYTES = 13_000_000  # Gemini nimmt höchstens 20 MB je Anfrage (Base64 braucht ein Drittel mehr)
+IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp")
 VERBOSE = False  # test_url: gefundene Links zeigen
 DELAY_SECONDS = 1.5
 
@@ -71,23 +78,28 @@ def trim_to_prices(text: str) -> str:
 @dataclass
 class MenuSource:
     url: str
-    kind: str  # "html" oder "pdf"
+    kind: str  # "html", "pdf" oder "images" (Speisekarte als Fotos)
     text: str = ""  # bei HTML: sichtbarer Text
     data: bytes = b""  # bei PDF: Rohdaten
     html: str = ""  # bei HTML: Quelltext (nur Startseite, für Öffnungszeiten)
     final_url: str = ""  # Adresse der Startseite nach Weiterleitungen
+    images: list[tuple[str, bytes]] = field(default_factory=list)  # bei Fotos: (Bildtyp, Rohdaten)
+
+    @property
+    def _raw(self) -> bytes:
+        return b"".join(data for _, data in self.images) if self.kind == "images" else self.data
 
     @property
     def fingerprint(self) -> str:
         """Alter Fingerabdruck über den ganzen Text (bis Dezember 2026)."""
-        payload = self.data if self.kind == "pdf" else self.text.encode()
+        payload = self.text.encode() if self.kind == "html" else self._raw
         return hashlib.sha256(payload).hexdigest()
 
     @property
     def price_fingerprint(self) -> str:
         """Fingerabdruck nur über die Preiszeilen, beginnt mit "p:"."""
-        if self.kind == "pdf":
-            return "p:" + hashlib.sha256(self.data).hexdigest()
+        if self.kind != "html":
+            return "p:" + hashlib.sha256(self._raw).hexdigest()
         return "p:" + hashlib.sha256("\n".join(price_lines(self.text)).encode()).hexdigest()
 
     def same_as(self, old: str | None) -> bool:
@@ -213,6 +225,7 @@ def collect_menu_sources(website: str, fetcher: PoliteFetcher) -> list[MenuSourc
         return [MenuSource(website, "pdf", data=home.content)]
     home_html, home_text = _with_browser_if_needed(home.url, home.text)
     sources.append(MenuSource(website, "html", text=home_text, html=home_html, final_url=home.url))
+    pages = [(home.url, home_html)]
     pdf_budget = MAX_SUBPAGE_PDFS
     links = [link for link in find_menu_links(home_html, home.url) if not is_drinks_pdf(link)]
     for link in links[: MAX_PAGES_PER_SITE - 1]:
@@ -226,10 +239,75 @@ def collect_menu_sources(website: str, fetcher: PoliteFetcher) -> list[MenuSourc
             if any(s.kind == "html" and s.text == text for s in sources):
                 continue  # dieselbe Seite unter anderer Adresse (z. B. /index.html)
             sources.append(MenuSource(link, "html", text=text))
+            pages.append((getattr(r, "url", link) or link, page_html))
             if not has_prices(text) and pdf_budget > 0:
                 pdf_budget -= _add_subpage_pdfs(page_html, getattr(r, "url", link) or link,
                                                 sources, fetcher, pdf_budget)
+    # Weder Preise im Text noch eine PDF: Vielleicht ist die Karte als Foto eingestellt
+    if not any(s.kind == "pdf" or has_prices(s.text) for s in sources):
+        _add_menu_images(pages, sources, fetcher)
     return sources
+
+
+def find_menu_images(html: str, page_url: str) -> list[str]:
+    """Adressen der Bilder, die eine Speisekarte sein können, in Seitenreihenfolge.
+
+    Auf einer Speisekarten-Seite (an der Adresse erkannt) alle Bilder im Inhalt,
+    sonst nur solche mit "Speisekarte" o. ä. im Dateinamen oder Bildtext."""
+    from urllib.parse import unquote
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style", "noscript", "header", "footer", "nav"]):
+        tag.decompose()
+    menu_page = any(w in unquote(urlparse(page_url).path).lower() for w in IMAGE_PAGE_WORDS)
+    found: list[str] = []
+    for img in soup.find_all("img"):
+        url = urljoin(page_url, _largest_image(img))
+        if urlparse(url).scheme not in ("http", "https"):
+            continue  # z. B. eingebettete Platzhalter (data:)
+        name = (unquote(urlparse(url).path).rsplit("/", 1)[-1] + " " + str(img.get("alt") or "")).lower()
+        if "logo" in name or not (menu_page or any(w in name for w in IMAGE_NAME_WORDS)):
+            continue
+        if url not in found:
+            found.append(url)
+    return found
+
+
+def _largest_image(img) -> str:
+    """Größte bekannte Fassung eines Bildes: Verweis auf das volle Bild
+    (Galerien), sonst die breiteste aus srcset, sonst das Bild selbst."""
+    link = img.find_parent("a")
+    for tag, attr in ((link, "data-href"), (link, "href"), (img, "data-href")):
+        value = str(tag.get(attr) or "") if tag is not None else ""
+        if re.search(r"\.(?:jpe?g|png|webp)$", urlparse(value).path, re.I):
+            return value
+    best, best_width = "", 0.0
+    # Trennung nur an Komma mit Leerraum: Bildadressen dürfen selbst Kommas enthalten
+    for part in re.split(r",\s+", str(img.get("srcset") or img.get("data-srcset") or "")):
+        m = re.match(r"^\s*(\S+)\s+(\d+(?:\.\d+)?)[wx]\s*$", part)
+        if m and float(m.group(2)) > best_width:
+            best, best_width = m.group(1), float(m.group(2))
+    return best or str(img.get("data-src") or img.get("src") or "")
+
+
+def _add_menu_images(pages: list[tuple[str, str]], sources: list[MenuSource], fetcher) -> None:
+    """Speisekarten-Fotos der ersten Seite, die welche hat, als eine Quelle
+    anhängen (eine KI-Anfrage für alle Bilder). Unterseiten vor der Startseite."""
+    for page_url, html in pages[1:] + pages[:1]:
+        images: list[tuple[str, bytes]] = []
+        size = 0
+        for url in find_menu_images(html, page_url)[:MAX_MENU_IMAGES]:
+            r = fetcher.get(url)
+            mime = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower() if r is not None else ""
+            if mime not in IMAGE_TYPES or len(r.content) < MIN_IMAGE_BYTES:
+                continue
+            if size + len(r.content) > MAX_IMAGES_BYTES:
+                break
+            images.append((mime, r.content))
+            size += len(r.content)
+        if images:
+            print(f"    Speisekarte als Fotos: {page_url} ({len(images)} Bilder, {size // 1000} KB)", file=sys.stderr)
+            sources.append(MenuSource(page_url.split("#")[0] + "#bilder", "images", images=images))
+            return
 
 
 def _add_subpage_pdfs(html: str, base_url: str, sources: list[MenuSource], fetcher, budget: int) -> int:

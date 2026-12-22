@@ -283,7 +283,7 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
             _save(store, r, prints, None, stats)
             stats["unchanged"] += 1
         return
-    worth_ai = [s for s in changed if s.kind == "pdf" or has_prices(s.text)]
+    worth_ai = [s for s in changed if s.kind != "html" or has_prices(s.text)]
     if worth_ai and ai_left[0] <= 0:
         stats["skipped"] += len(group)
         return

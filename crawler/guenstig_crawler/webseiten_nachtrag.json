@@ -242,5 +242,15 @@
     "website": "https://maya-coffee.eatbu.com/?lang=de",
     "opening_hours": "Tu-Sa 09:00-22:00",
     "hinweis": "OSM-Zeiten falsch (Mo offen, Di zu). Zeiten laut Webseite, Michael 22.12.2026"
+  },
+  {
+    "id": "osm-node-299101249",
+    "name": "Wirtshaus in Gröbenzell",
+    "lat": 48.19245,
+    "lng": 11.37224,
+    "address": "Augsburger Straße 3, 82194 Gröbenzell",
+    "phone": "+49 8142 6552221",
+    "website": "https://wirtshaus-groebenzell.jimdofree.com/",
+    "hinweis": "In OSM steht eine alte Jimdo-Adresse. Speisekarte nur als Fotos. Michael 22.12.2026"
   }
 ]

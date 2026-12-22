@@ -823,6 +823,7 @@ def main(argv: list[str] | None = None) -> int:
         fetcher, extractor = PoliteFetcher(), build_extractor()
         for src in collect_menu_sources(args.test_url, fetcher):
             text = src.text if src.kind == "html" else (
+                f"<{len(src.images)} Fotos>" if src.kind == "images" else
                 f"<PDF {len(src.data)} Bytes>\n" + source_text(src))
             print(f"--- {src.kind} {src.url} ({len(text)} Zeichen)\n{text[:8000]}", file=sys.stderr)
             if src.kind == "html":
