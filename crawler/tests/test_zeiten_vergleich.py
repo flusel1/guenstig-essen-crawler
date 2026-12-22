@@ -66,3 +66,73 @@ def test_run_liest_nur(capsys):
     stats = run(Store(), workers=2, fetcher_factory=Fetcher)
     assert (stats["gelesen"], stats["gleich"], stats["anderer_tag"]) == (2, 1, 1)
     assert "ABWEICHUNG | maya |" in capsys.readouterr().err
+
+
+# --- Regel: maschinenlesbare Webseiten-Zeiten gelten vor OSM (refresh.py) ---
+
+def test_usable_schema_hours():
+    from guenstig_crawler.website_hours import usable_schema_hours as gut
+    assert gut(WEB) == WEB
+    assert gut({**WEB, "7": [["00:00", "00:00"]]}) == WEB  # Sonntag zu
+    assert gut({str(d): [["09:00", "17:00"]] for d in range(1, 8)}) == {}  # Vorlage
+    assert gut({str(d): [["00:00", "23:59"]] for d in range(1, 8)}) == {}
+    assert gut({"7": [["10:00", "14:00"]]}) == {}
+    assert gut({"2": [["05:00", "09:00"]], "3": [["05:00", "09:00"]]}) == {}  # AM/PM-Fehler
+
+
+def _refresh(monkeypatch, rows):
+    from guenstig_crawler import refresh as mod
+    from guenstig_crawler.fetch import MenuSource
+
+    class Store:
+        zeiten, karten = [], []
+
+        def restaurants_for_refresh(self):
+            return rows
+
+        def save_restaurant(self, r, prints, dishes):
+            self.karten.append((r["id"], r["hours"], "web_hours" in r))
+
+        def save_web_hours(self, rid, hours):
+            self.zeiten.append((rid, hours))
+
+    def sources(website, fetcher):
+        page = fetcher.get(website)
+        return [MenuSource(website, "html", text="", html=page.text, final_url=page.url)] if page else []
+
+    monkeypatch.setattr(mod, "collect_menu_sources", sources)
+    store = Store()
+    store.zeiten, store.karten = [], []
+    mod.run_refresh(store, None, workers=1, fetcher_factory=Fetcher)
+    return store
+
+
+def _lokal(i, site, hours=OSM, web=None):
+    return {"id": i, "name": i, "lat": 0, "lng": 0, "address": "", "phone": "", "website": site, "hours": hours,
+            "web_hours": web, "fingerprint": {}, "checked_at": None, "dishes": 0, "offers": 0, "regular_prices": []}
+
+
+def test_refresh_speichert_webseiten_zeiten(monkeypatch):
+    s = _refresh(monkeypatch, [_lokal("maya", "https://maya.example/")])
+    assert s.zeiten == [("maya", WEB)]
+    assert s.karten == [("maya", OSM, False)]  # OSM-Zeiten bleiben erhalten
+
+
+def test_refresh_schreibt_nur_bei_unterschied(monkeypatch):
+    assert _refresh(monkeypatch, [_lokal("maya", "https://maya.example/", web=WEB)]).zeiten == []
+    assert _refresh(monkeypatch, [_lokal("leer", "https://leer.example/")]).zeiten == []
+    assert _refresh(monkeypatch, [_lokal("weg", "https://weg.example/", web=WEB)]).zeiten == []  # offline
+
+
+def test_refresh_zeiten_verschwunden(monkeypatch):
+    # mit OSM-Zeiten: zurück auf OSM; ohne: von der KI gelesene Zeiten behalten
+    assert _refresh(monkeypatch, [_lokal("a", "https://leer.example/", web=WEB)]).zeiten == [("a", None)]
+    assert _refresh(monkeypatch, [_lokal("a", "https://leer.example/", hours={}, web=WEB)]).zeiten == []
+
+
+def test_refresh_filialen_und_handeintrag(monkeypatch):
+    from guenstig_crawler import refresh as mod
+    filialen = [_lokal("a", "https://maya.example/"), _lokal("b", "https://maya.example")]
+    assert _refresh(monkeypatch, filialen).zeiten == []
+    monkeypatch.setattr(mod, "EXTRA_WEBSITES", {"hand": {"opening_hours": "Mo 09:00-10:00"}})
+    assert _refresh(monkeypatch, [_lokal("hand", "https://maya.example/")]).zeiten == []

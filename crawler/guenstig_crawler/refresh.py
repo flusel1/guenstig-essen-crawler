@@ -19,7 +19,8 @@ from datetime import date, datetime, timezone
 
 from .extract import ALL_DISHES_SINCE, MAX_PRICE, MIN_PRICE, OLD_LIMIT, QuotaExhausted, is_scanned_pdf, keep_cheapest
 from .fetch import PoliteFetcher, collect_menu_sources, has_prices, site_key
-from .osm import CHAINS
+from .osm import CHAINS, EXTRA_WEBSITES
+from .website_hours import schema_hours
 
 DAY = 86400
 # Wie oft prüfen (Tage)
@@ -157,17 +158,26 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
     stop = threading.Event()
     local = threading.local()
     ai_left = [max_ai_calls]
+    # Filialen mit gemeinsamer Webseite: Zeiten lassen sich keinem Lokal zuordnen
+    single = {g[0]["id"] for g in group_by_site(rows) if len(g) == 1}
 
     def fetch(group: list[dict]):
         if stop.is_set():
-            return group, None
+            return group, None, None
         if not hasattr(local, "fetcher"):
             local.fetcher = fetcher_factory()
         try:
-            return group, collect_menu_sources(group[0]["website"], local.fetcher)
+            sources = collect_menu_sources(group[0]["website"], local.fetcher)
         except Exception as e:  # noqa: BLE001 – eine Webseite darf den Lauf nicht stoppen
             print(f"  {group[0]['name']}: Abruf fehlgeschlagen {e}", file=sys.stderr)
-            return group, []
+            return group, [], None
+        hours = None
+        if group[0]["id"] in single and sources and sources[0].html:
+            try:
+                hours = schema_hours(sources[0].html, sources[0].final_url or sources[0].url, local.fetcher)
+            except Exception as e:  # noqa: BLE001 – ohne Zeiten weiter, die Karte zählt
+                print(f"  {group[0]['name']}: Öffnungszeiten nicht lesbar {e}", file=sys.stderr)
+        return group, sources, hours
 
     def out_of_time() -> bool:
         return time.monotonic() - start > max_minutes * 60
@@ -180,12 +190,13 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
                 print("Zeitlimit erreicht, Rest beim nächsten Lauf", file=sys.stderr)
                 stop.set()
                 break
-            group, sources = fut.result()
+            group, sources, hours = fut.result()
             if sources is None:
                 continue
             if not sources:  # Webseite gerade nicht erreichbar: Gerichte behalten, später erneut
                 stats["offline"] += len(group)
                 continue
+            update_web_hours(store, group[0], hours, stats)
             _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant,
                     force_scans=only_scans)
             if stop_without_ai and ai_left[0] <= 0:
@@ -199,9 +210,30 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
     print(f"Fertig in {minutes:.0f} Min.: {stats['checked']} Lokale geprüft, davon "
           f"{stats['unchanged']} unverändert und {stats['updated']} neu ausgewertet "
           f"({stats['ai_calls']} KI-Aufrufe); {stats['skipped']} geändert, aber KI-Kontingent leer; "
-          f"{stats['offline']} Webseiten nicht erreichbar"
+          f"{stats['offline']} Webseiten nicht erreichbar; "
+          f"{stats.get('zeiten', 0)} mit neuen Öffnungszeiten von der Webseite"
           + (f"; {stats.get('ohne_scan', 0)} ohne eingescannte Karte" if only_scans else ""), file=sys.stderr)
     return stats
+
+
+def update_web_hours(store, r: dict, hours: dict | None, stats: dict) -> None:
+    """Maschinenlesbare Zeiten der Webseite (schema.org) in web_hours ablegen. Die
+    App nimmt sie vor den OSM-Zeiten (nearby), die oft veraltet sind (Maya
+    Gröbenzell, 22.12.2026). Die OSM-Zeiten bleiben unverändert in hours.
+
+    Verschwinden sie von der Webseite, gelten wieder die OSM-Zeiten. Ohne
+    OSM-Zeiten bleibt web_hours stehen (kann von der KI gelesen sein)."""
+    if (EXTRA_WEBSITES.get(r["id"]) or {}).get("opening_hours"):
+        hours = {}  # von Hand geprüfte Zeiten (stehen in hours) gewinnen
+    if hours is None or hours == (r.get("web_hours") or {}):
+        return
+    if not hours and not r.get("hours"):
+        return
+    try:
+        store.save_web_hours(r["id"], hours or None)
+        stats["zeiten"] = stats.get("zeiten", 0) + 1
+    except Exception as e:  # noqa: BLE001
+        print(f"    Öffnungszeiten {r['name']} nicht gespeichert: {e}", file=sys.stderr)
 
 
 def has_pdf_source(r: dict) -> bool:

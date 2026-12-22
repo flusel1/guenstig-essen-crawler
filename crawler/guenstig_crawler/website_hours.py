@@ -114,6 +114,39 @@ def hours_from_jsonld(html: str) -> dict[str, list[list[str]]]:
     return {}
 
 
+def usable_schema_hours(hours: dict) -> dict[str, list[list[str]]]:
+    """schema.org-Zeiten bereinigen; {} wenn sie nicht glaubwürdig sind.
+    Baukästen liefern oft Vorlagen-Werte (täglich 09:00–17:00), manche Seiten
+    durchgehend offen oder nur einen einzigen Tag (Vergleich vom 22.12.2026)."""
+    # "00:00–00:00" steht meist für geschlossen
+    clean = {d: [r for r in ranges if r[0] != r[1]] for d, ranges in hours.items()}
+    clean = {d: ranges for d, ranges in clean.items() if ranges}
+    if len(clean) < 2 or looks_like_12h_misread(clean):
+        return {}
+    if len(clean) == 7 and all(r == [["09:00", "17:00"]] for r in clean.values()):
+        return {}
+    if len(clean) == 7 and all(r in ([["00:00", "23:59"]], [["00:00", "24:00"]]) for r in clean.values()):
+        return {}
+    return clean
+
+
+def schema_hours(home_html: str, home_url: str, fetcher) -> dict | None:
+    """Glaubwürdige schema.org-Zeiten von der Startseite, sonst von der Seite
+    "Öffnungszeiten"/"Kontakt". Ohne KI. {} = keine, None = gerade nicht lesbar."""
+    hours = usable_schema_hours(hours_from_jsonld(home_html))
+    if hours:
+        return hours
+    link = find_hours_link(home_html, home_url)
+    if not link:
+        return {}
+    page = fetcher.get(link)
+    if page is None:
+        return None
+    if "html" not in page.headers.get("Content-Type", "text/html"):
+        return {}
+    return usable_schema_hours(hours_from_jsonld(page.text))
+
+
 def all_text(html: str) -> str:
     """Sichtbarer Text inkl. Kopf- und Fußbereich (dort stehen die Zeiten oft)."""
     soup = BeautifulSoup(html, "html.parser")

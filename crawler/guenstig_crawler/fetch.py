@@ -75,6 +75,7 @@ class MenuSource:
     text: str = ""  # bei HTML: sichtbarer Text
     data: bytes = b""  # bei PDF: Rohdaten
     html: str = ""  # bei HTML: Quelltext (nur Startseite, für Öffnungszeiten)
+    final_url: str = ""  # Adresse der Startseite nach Weiterleitungen
 
     @property
     def fingerprint(self) -> str:
@@ -211,7 +212,7 @@ def collect_menu_sources(website: str, fetcher: PoliteFetcher) -> list[MenuSourc
     if "pdf" in home.headers.get("Content-Type", ""):
         return [MenuSource(website, "pdf", data=home.content)]
     home_html, home_text = _with_browser_if_needed(home.url, home.text)
-    sources.append(MenuSource(website, "html", text=home_text, html=home_html))
+    sources.append(MenuSource(website, "html", text=home_text, html=home_html, final_url=home.url))
     pdf_budget = MAX_SUBPAGE_PDFS
     links = [link for link in find_menu_links(home_html, home.url) if not is_drinks_pdf(link)]
     for link in links[: MAX_PAGES_PER_SITE - 1]:

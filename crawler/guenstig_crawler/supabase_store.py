@@ -190,7 +190,7 @@ class SupabaseStore:
         """Alle Lokale mit Webseite, dazu ob sie Gerichte/Angebote haben und
         wann das früheste Angebot abläuft (für die Reihenfolge beim Auffrischen)."""
         rows = self._all("restaurants", {
-            "select": "id,name,lat,lng,address,phone,website,hours,fingerprint,checked_at",
+            "select": "id,name,lat,lng,address,phone,website,hours,web_hours,fingerprint,checked_at",
             "website": "neq.", "order": "id"})
         info: dict[str, dict] = {}
         for d in self._all("dishes", {"select": "restaurant_id,name,price,days,time_from,valid_from,valid_to,special,checked",
@@ -406,7 +406,7 @@ class SupabaseStore:
                                json={"hours": hours}, timeout=30)
         self._check(r)
 
-    def save_web_hours(self, restaurant_id: str, hours: dict) -> None:
+    def save_web_hours(self, restaurant_id: str, hours: dict | None) -> None:
         r = self.session.patch(f"{self.url}/restaurants", params={"id": f"eq.{restaurant_id}"},
                                json={"web_hours": hours}, timeout=30)
         self._check(r)
