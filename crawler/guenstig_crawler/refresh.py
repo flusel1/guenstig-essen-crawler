@@ -206,6 +206,8 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
             update_web_hours(store, group[0], hours, stats, snippet)
             _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant,
                     force_scans=only_scans, only_photos=only_photos)
+            for s in sources:
+                s.images = []  # Speicher freigeben, sonst sammeln sich im Lauf mehrere GB Fotos an
             if stop_without_ai and ai_left[0] <= 0:
                 print("Keine KI mehr verfügbar, bezahlter Lauf endet", file=sys.stderr)
                 stop.set()

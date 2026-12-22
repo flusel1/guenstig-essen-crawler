@@ -155,11 +155,13 @@ def test_only_photos_reads_photo_menus_of_places_without_dishes(monkeypatch):
     from test_refresh import FakeExtractor, FakeStore
     mod, rows, photos, asked = _photo_rows(monkeypatch)
     store, ex = FakeStore(rows), FakeExtractor()
+    expected = photos.price_fingerprint
     stats = mod.run_refresh(store, ex, workers=1, fetcher_factory=object, only_photos=True)
     assert sorted(asked) == ["https://f.de", "https://o.de"]  # nicht: mit Gerichten, nie gelesen
     assert ex.calls == 1 and stats["ohne_fotos"] == 1
     [(rid, prints, _)] = store.saved
-    assert rid == "foto" and prints == {"https://f.de": "p:alt", photos.url: photos.price_fingerprint}
+    assert rid == "foto" and prints == {"https://f.de": "p:alt", photos.url: expected}
+    assert photos.images == []  # Speicher wieder frei
 
 
 def test_count_photo_menus_saves_nothing(monkeypatch):

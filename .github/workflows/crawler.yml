@@ -220,7 +220,7 @@ jobs:
         working-directory: crawler
         env:
           ZIEL: ${{ github.event.inputs.leere_bezahlt_usd }}
-        run: python -m guenstig_crawler --refresh --only-photos --workers 24 --refresh-minutes 320 --refresh-ai-calls 100000 --paid-usd "${ZIEL#fotos:}"
+        run: python -m guenstig_crawler --refresh --only-photos --workers 40 --refresh-minutes 320 --refresh-ai-calls 100000 --paid-usd "${ZIEL#fotos:}"
 
       - name: Neue Overture-Lokale einlesen (bezahlte Gemini-KI mit Kostendeckel)
         if: ${{ (github.event.inputs.overture_bezahlt_usd || '') != '' }}
