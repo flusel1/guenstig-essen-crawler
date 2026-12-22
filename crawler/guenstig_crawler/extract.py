@@ -223,7 +223,7 @@ class GeminiExtractor:
                          {"inline_data": {"mime_type": "application/pdf",
                                           "data": base64.b64encode(source.data).decode()}}]
             elif source.kind == "images":
-                parts = [{"text": with_snippet(prompt, snippet)}] + [
+                parts = [{"text": with_snippet(prompt + PHOTO_PROMPT, snippet)}] + [
                     {"inline_data": {"mime_type": mime, "data": base64.b64encode(data).decode()}}
                     for mime, data in source.images]
             else:
@@ -275,9 +275,14 @@ class GeminiExtractor:
             if not data and source.kind == "images":
                 # Sonst würde eine halbe Karte gespeichert und gälte danach als unverändert
                 raise ValueError("KI-Antwort zu einem Teil der Fotos nicht lesbar")
-            raw.extend(data.get("dishes") or [])
+            found = data.get("dishes") or []
+            if len(parts) > 1:
+                print(f"    {len(part.images)} Fotos: {len(found)} Gerichte", file=sys.stderr)
+            raw.extend(found)
             hours = hours or data.get("hours_clean", {})
             snippet = ""  # Auszug nur einmal mitschicken
+        if source.kind == "images":
+            raw = drop_repeated(raw)
         return after_ai(raw, source), hours
 
     def _parse(self, response: dict) -> dict:
@@ -302,6 +307,24 @@ SCANNED_PDF_MAX_CHARS = 100  # weniger lesbarer Text in einer PDF: eingescannt (
 
 def is_scanned_pdf(source: MenuSource) -> bool:
     return source.kind == "pdf" and len(source_text(source).strip()) < SCANNED_PDF_MAX_CHARS
+
+
+PHOTO_PROMPT = """
+Die Speisekarte besteht aus mehreren Fotos. Lies jedes Foto vollständig, Zeile für Zeile."""
+
+
+def drop_repeated(raw: list[dict]) -> list[dict]:
+    """Dieselbe Seite steht manchmal auf zwei Fotos (z. B. Kinderkarte). Gleiches
+    Gericht zum gleichen Preis nur einmal, auch wenn der Zusatz in Klammern
+    anders lautet ("Obelix (Kinderteller)" und "Obelix (kleine Portion)")."""
+    kept, seen = [], set()
+    for d in raw:
+        name = re.sub(r"\([^)]*\)", " ", str(d.get("name") or "")).lower()
+        key = (" ".join(name.split()), str(d.get("price")), str(d.get("days") or ""), d.get("from") or "")
+        if key not in seen:
+            seen.add(key)
+            kept.append(d)
+    return kept
 
 
 def after_ai(raw: list[dict], source: MenuSource) -> list[dict]:

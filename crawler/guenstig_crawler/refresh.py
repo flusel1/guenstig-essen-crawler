@@ -134,12 +134,15 @@ def merge_dishes(old: list[dict], new_by_source: dict[str, list[dict]], urls: se
 def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
                 max_ai_calls: int = 200, max_per_restaurant: int = 0,
                 fetcher_factory=PoliteFetcher, stop_without_ai: bool = False,
-                only_rerun: bool = False, keep=None, only_scans: bool = False) -> dict:
+                only_rerun: bool = False, keep=None, only_scans: bool = False,
+                only_photos: bool = False) -> dict:
     """stop_without_ai: Lauf beenden, sobald keine KI mehr verfügbar ist
     (bezahlter Lauf: Guthaben/Deckel erreicht, ohne KI bringt er nichts mehr).
     only_rerun: nur Lokale mit alter Auswahl neu auswerten (bezahlter Nachlese-Lauf).
     only_scans: alle Lokale mit PDF-Karte abrufen (auch nicht fällige) und eingescannte
-    PDFs neu auswerten, auch wenn sie sich nicht geändert haben (einmalig nach PR #13)."""
+    PDFs neu auswerten, auch wenn sie sich nicht geändert haben (einmalig nach PR #13).
+    only_photos: schon geprüfte Lokale ohne Gerichte abrufen und nur Speisekarten,
+    die als Fotos auf der Seite stehen, auswerten (einmaliger Nachhol-Lauf)."""
     start = time.monotonic()
     rows = [r for r in store.restaurants_for_refresh() if not is_chain_site(r["website"])]
     todo = due_in_order(rows)
@@ -147,6 +150,8 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
         todo = [r for r in todo if needs_rerun(r, max_per_restaurant)]
     if only_scans:
         todo = [r for r in rows if has_pdf_source(r)]
+    if only_photos:
+        todo = without_dishes(rows)
     if keep is not None:  # z. B. nur neue Overture-Lokale in bestimmten Regionen
         todo = [r for r in todo if keep(r)]
     groups = group_by_site(todo)
@@ -200,7 +205,7 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
                 continue
             update_web_hours(store, group[0], hours, stats, snippet)
             _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant,
-                    force_scans=only_scans)
+                    force_scans=only_scans, only_photos=only_photos)
             if stop_without_ai and ai_left[0] <= 0:
                 print("Keine KI mehr verfügbar, bezahlter Lauf endet", file=sys.stderr)
                 stop.set()
@@ -214,8 +219,56 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
           f"({stats['ai_calls']} KI-Aufrufe); {stats['skipped']} geändert, aber KI-Kontingent leer; "
           f"{stats['offline']} Webseiten nicht erreichbar; "
           f"{stats.get('zeiten', 0)} mit neuen Öffnungszeiten von der Webseite"
-          + (f"; {stats.get('ohne_scan', 0)} ohne eingescannte Karte" if only_scans else ""), file=sys.stderr)
+          + (f"; {stats.get('ohne_scan', 0)} ohne eingescannte Karte" if only_scans else "")
+          + (f"; {stats.get('ohne_fotos', 0)} ohne Foto-Karte" if only_photos else ""), file=sys.stderr)
     return stats
+
+
+def without_dishes(rows: list[dict]) -> list[dict]:
+    """Schon geprüfte Lokale, bei denen keine Gerichte gefunden wurden."""
+    return [r for r in rows if r.get("checked_at") and not r.get("dishes")]
+
+
+def count_photo_menus(store, sample: int = 1500, workers: int = 32, max_minutes: float = 60,
+                      fetcher_factory=PoliteFetcher, seed: int = 1) -> dict:
+    """Bei wie vielen Lokalen ohne Gerichte steht die Karte (vermutlich) nur als
+    Foto auf der Webseite? Ruft eine Zufallsauswahl ab und rechnet hoch.
+    Keine KI, speichert nichts."""
+    import random
+    groups = group_by_site([r for r in without_dishes(store.restaurants_for_refresh())
+                            if not is_chain_site(r["website"])])
+    picked = random.Random(seed).sample(groups, min(sample, len(groups)))
+    local = threading.local()
+    start = time.monotonic()
+
+    def look(group):
+        if time.monotonic() - start > max_minutes * 60:
+            return group, None
+        if not hasattr(local, "fetcher"):
+            local.fetcher = fetcher_factory()
+        try:
+            return group, collect_menu_sources(group[0]["website"], local.fetcher)
+        except Exception:  # noqa: BLE001 – eine Webseite darf die Zählung nicht stoppen
+            return group, []
+
+    out = {"webseiten": len(groups), "stichprobe": 0, "erreichbar": 0, "mit_fotos": 0, "fotos": 0, "ki_anfragen": 0}
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for group, sources in pool.map(look, picked):
+            if sources is None:
+                continue
+            out["stichprobe"] += 1
+            out["erreichbar"] += bool(sources)
+            for s in sources:
+                if s.kind == "images":
+                    out["mit_fotos"] += 1
+                    out["fotos"] += len(s.images)
+                    out["ki_anfragen"] += s.ai_requests
+                    print(f"  FOTO {group[0]['name']} | {s.url} | {len(s.images)} Bilder", file=sys.stderr)
+    factor = len(groups) / max(1, out["stichprobe"])
+    out["hochgerechnet_webseiten"] = round(out["mit_fotos"] * factor)
+    out["hochgerechnet_ki_anfragen"] = round(out["ki_anfragen"] * factor)
+    print(f"FOTO-ZAEHLUNG {out}", file=sys.stderr)
+    return out
 
 
 def update_web_hours(store, r: dict, hours: dict | None, stats: dict, snippet: str = "") -> None:
@@ -258,7 +311,7 @@ def has_pdf_source(r: dict) -> bool:
 
 
 def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant,
-            force_scans: bool = False) -> None:
+            force_scans: bool = False, only_photos: bool = False) -> None:
     first = group[0]
     old_prints = first.get("fingerprint") or {}
     prints = {s.url: s.price_fingerprint for s in sources}
@@ -266,6 +319,15 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
         changed = list(sources)  # alte Auswahl mit Gerichten unter 6 €: alles neu auswerten
     else:
         changed = [s for s in sources if not s.same_as(old_prints.get(s.url))]
+    if only_photos:
+        # Nur neue Foto-Karten bezahlt lesen. Übrige Seiten behalten ihren alten
+        # Fingerabdruck, damit der tägliche Lauf Änderungen dort weiter erkennt.
+        changed = [s for s in changed if s.kind == "images"]
+        if not changed:
+            stats["ohne_fotos"] = stats.get("ohne_fotos", 0) + len(group)
+            return
+        prints = {s.url: s.price_fingerprint for s in sources if s.kind == "images"} | {
+            s.url: old_prints[s.url] for s in sources if s.kind != "images" and s.url in old_prints}
     if force_scans:
         # Nur eingescannte Karten noch einmal (jetzt in hoher Auflösung) lesen. Andere
         # Änderungen bleiben für den täglichen Gratis-Lauf: deren alte Fingerabdrücke

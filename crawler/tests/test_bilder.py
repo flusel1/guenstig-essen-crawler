@@ -127,3 +127,45 @@ def test_unreadable_answer_for_one_group_fails_whole_menu():
     gemini, _ = _gemini([[dish("Schnitzel")], None])
     with pytest.raises(ValueError):
         gemini.extract(src)
+
+
+def test_same_page_on_two_photos_counts_once():
+    from guenstig_crawler.extract import drop_repeated
+    raw = [dish("Obelix (Kinderteller)", 7.9), dish("Obelix (kleine Portion)", 7.9), dish("Obelix", 9.9)]
+    assert [d["price"] for d in drop_repeated(raw)] == [7.9, 9.9]
+
+
+def _photo_rows(monkeypatch):
+    import guenstig_crawler.refresh as mod
+    from test_refresh import iso, row
+    photos = MenuSource("https://f.de/karte#bilder", "images", images=[("image/png", b"a")] * 5)
+    page = MenuSource("https://f.de", "html", text="Willkommen")
+    rows = [row("foto", "https://f.de", {"https://f.de": "p:alt"}), row("ohne", "https://o.de", {}),
+            row("hat", "https://h.de", {}), row("nie", "https://n.de", {})]
+    for r in rows:
+        r.update(checked_at=iso(0), dishes=0)
+    rows[2]["dishes"], rows[3]["checked_at"] = 3, None
+    asked = []
+    sites = {"https://f.de": [page, photos], "https://o.de": [MenuSource("https://o.de", "html", text="Hallo")]}
+    monkeypatch.setattr(mod, "collect_menu_sources", lambda w, f: asked.append(w) or sites[w])
+    return mod, rows, photos, asked
+
+
+def test_only_photos_reads_photo_menus_of_places_without_dishes(monkeypatch):
+    from test_refresh import FakeExtractor, FakeStore
+    mod, rows, photos, asked = _photo_rows(monkeypatch)
+    store, ex = FakeStore(rows), FakeExtractor()
+    stats = mod.run_refresh(store, ex, workers=1, fetcher_factory=object, only_photos=True)
+    assert sorted(asked) == ["https://f.de", "https://o.de"]  # nicht: mit Gerichten, nie gelesen
+    assert ex.calls == 1 and stats["ohne_fotos"] == 1
+    [(rid, prints, _)] = store.saved
+    assert rid == "foto" and prints == {"https://f.de": "p:alt", photos.url: photos.price_fingerprint}
+
+
+def test_count_photo_menus_saves_nothing(monkeypatch):
+    from test_refresh import FakeStore
+    mod, rows, _, _ = _photo_rows(monkeypatch)
+    store = FakeStore(rows)
+    out = mod.count_photo_menus(store, sample=10, workers=1, fetcher_factory=object)
+    assert (out["webseiten"], out["erreichbar"], out["mit_fotos"], out["ki_anfragen"]) == (2, 2, 1, 2)
+    assert store.saved == []

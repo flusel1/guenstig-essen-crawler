@@ -24,7 +24,7 @@ on:
         description: "Nur diese Webseite testweise auswerten (nichts speichern)"
         default: ""
       pruef_ort:
-        description: "Ort prüfen (kostenlos): 'Breite,Länge', z. B. 48.179,11.406 – zeigt Lokale dort und ihren Stand; optional Umkreis in m als 3. Wert, z. B. 49.385,8.37,5000; 'kandidaten' = gefundene Webseiten Lokalen zuordnen"
+        description: "Ort prüfen (kostenlos): 'Breite,Länge', z. B. 48.179,11.406 – zeigt Lokale dort und ihren Stand; optional Umkreis in m als 3. Wert, z. B. 49.385,8.37,5000; 'kandidaten' = gefundene Webseiten Lokalen zuordnen; 'fotos,1500' = an 1500 zufälligen Lokalen ohne Gerichte zählen, wie viele ihre Karte nur als Fotos zeigen"
         default: ""
       zeiten_12h:
         description: "Öffnungszeiten mit AM/PM-Lesefehler (kostenlos): 'pruefen' zeigt sie, 'zuruecksetzen' lässt sie neu einlesen; 'vergleichen' = OSM-Zeiten mit den Webseiten vergleichen (speichert nichts); BEZAHLT (höchstens 7 $): 'texte_probe' = 40 Lokale aus dem Text lesen, speichert nichts; 'texte_lesen' = alle, speichert; kostenlos: 'texte_pruefen' = unglaubwürdige Text-Zeiten zurück auf OSM"
@@ -57,7 +57,7 @@ on:
         type: boolean
         default: false
       leere_bezahlt_usd:
-        description: "Alle Lokale ohne Gerichte jetzt neu abrufen, mit bezahlter Gemini-KI: Kostendeckel in US-Dollar, leer = nicht"
+        description: "Alle Lokale ohne Gerichte jetzt neu abrufen, mit bezahlter Gemini-KI: Kostendeckel in US-Dollar, leer = nicht; 'fotos:5' = nur Karten, die als Fotos auf der Seite stehen (hier Deckel 5 $)"
         default: ""
       auswahl_bezahlt_usd:
         description: "Lokale mit alter 10er-Auswahl jetzt mit bezahlter Gemini-KI neu einlesen (alle Gerichte 6–16 €): Kostendeckel in US-Dollar, leer = nicht"
@@ -206,13 +206,21 @@ jobs:
         run: python -m guenstig_crawler --bulk --limit 20000 --workers 6 --max-cost-usd ${{ github.event.inputs.bulk_max_cost_usd }} --bulk-regions "${{ github.event.inputs.bulk_regionen }}"
 
       - name: Lokale ohne Gerichte neu abrufen (bezahlte Gemini-KI mit Kostendeckel)
-        if: ${{ github.event.inputs.leere_bezahlt_usd != '' && github.event.inputs.leere_bezahlt_usd != null }}
+        if: ${{ github.event.inputs.leere_bezahlt_usd != '' && github.event.inputs.leere_bezahlt_usd != null && !startsWith(github.event.inputs.leere_bezahlt_usd, 'fotos:') }}
         working-directory: crawler
         env:
           GEMINI_MODEL: gemini-3.1-flash-lite
           GEMINI_PRICE_IN: "0.25"
           GEMINI_PRICE_OUT: "1.50"
         run: python -m guenstig_crawler --refresh --recheck-all-empty --workers 24 --refresh-minutes 320 --refresh-ai-calls 100000 --paid-usd ${{ github.event.inputs.leere_bezahlt_usd }}
+
+      # Mit dem Standardmodell (gemini-3.5-flash-lite), an dem das Lesen der Fotos getestet wurde
+      - name: Foto-Speisekarten nachholen (bezahlte Gemini-KI mit Kostendeckel)
+        if: ${{ startsWith(github.event.inputs.leere_bezahlt_usd, 'fotos:') }}
+        working-directory: crawler
+        env:
+          ZIEL: ${{ github.event.inputs.leere_bezahlt_usd }}
+        run: python -m guenstig_crawler --refresh --only-photos --workers 24 --refresh-minutes 320 --refresh-ai-calls 100000 --paid-usd "${ZIEL#fotos:}"
 
       - name: Neue Overture-Lokale einlesen (bezahlte Gemini-KI mit Kostendeckel)
         if: ${{ (github.event.inputs.overture_bezahlt_usd || '') != '' }}

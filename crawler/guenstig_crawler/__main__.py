@@ -663,6 +663,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="mit --refresh: nur noch nie gelesene Overture-Lokale in diesen Regionen (Komma-getrennt)")
     ap.add_argument("--only-scans", action="store_true",
                     help="beim Auffrischen alle Lokale mit PDF-Karte abrufen und eingescannte PDFs neu auswerten")
+    ap.add_argument("--only-photos", action="store_true",
+                    help="beim Auffrischen nur Lokale ohne Gerichte, deren Karte als Fotos auf der Seite steht")
     ap.add_argument("--only-rerun", action="store_true",
                     help="beim Auffrischen nur Lokale mit alter 10er-Auswahl neu auswerten")
     ap.add_argument("--refresh-minutes", type=float, default=30, help="Zeitlimit fürs Auffrischen")
@@ -808,6 +810,11 @@ def main(argv: list[str] | None = None) -> int:
         from .kandidaten import run as run_kandidaten
         run_kandidaten(SupabaseStore(), PoliteFetcher())
         return 0
+    if args.pruef_ort.strip().lower().startswith("fotos"):  # Foto-Karten zählen, z. B. "fotos,1500"
+        from .refresh import count_photo_menus
+        size = args.pruef_ort.partition(",")[2].strip()
+        count_photo_menus(SupabaseStore(), int(size) if size else 1500)
+        return 0
     if args.pruef_ort:
         from .pruef_ort import report
         parts = [float(x) for x in args.pruef_ort.split(",")]
@@ -873,13 +880,15 @@ def main(argv: list[str] | None = None) -> int:
             from .extract import GeminiExtractor
             extractor = CostCapped(GeminiExtractor(), args.paid_usd)
             print(f"Bezahlte Gemini-KI, Kostendeckel {args.paid_usd:.2f} $", file=sys.stderr)
-            if not args.only_rerun and not args.nur_neue_overture and not args.only_scans:
+            if not args.only_rerun and not args.nur_neue_overture \
+                    and not args.only_scans and not args.only_photos:
                 n = run_nachtrag(SupabaseStore(), PoliteFetcher(), extractor, args.max_per_restaurant)
                 print(f"Webseiten-Nachtrag: {n} Lokale neu", file=sys.stderr)
         run_refresh(SupabaseStore(), extractor, workers=args.workers,
                     max_minutes=args.refresh_minutes, max_ai_calls=args.refresh_ai_calls,
                     max_per_restaurant=args.max_per_restaurant, stop_without_ai=bool(args.paid_usd),
-                    only_rerun=args.only_rerun, keep=keep, only_scans=args.only_scans)
+                    only_rerun=args.only_rerun, keep=keep, only_scans=args.only_scans,
+                    only_photos=args.only_photos)
         if args.paid_usd:
             print(f"Kosten ca. {extractor.cost_usd:.2f} $", file=sys.stderr)
         return 0
