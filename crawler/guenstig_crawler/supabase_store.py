@@ -369,6 +369,14 @@ class SupabaseStore:
             result.extend(row for row in rows if row["id"] in with_dishes)
         return result[:limit]
 
+    def restaurants_with_osm_hours(self) -> list[dict]:
+        """Lokale mit Gerichten, Webseite und Öffnungszeiten aus OSM (nur lesen)."""
+        rows = self._all("restaurants", {"select": "id,name,address,website,hours",
+                                         "hours": "neq.{}", "website": "neq.", "order": "id"})
+        rows = [r for r in rows if r.get("hours") and (r.get("website") or "").strip()]
+        with_dishes = self._ids_with_dishes([r["id"] for r in rows])
+        return [r for r in rows if r["id"] in with_dishes]
+
     def reset_empty_web_hours(self) -> int:
         """Lokale ohne OSM-Zeiten, auf deren Webseite nichts gefunden wurde
         (web_hours = {}), wieder als "noch nicht gesucht" markieren."""

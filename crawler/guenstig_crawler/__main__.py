@@ -624,8 +624,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--bulk-regions", default="", help="nur diese Regionen (Komma-getrennt)")
     ap.add_argument("--max-cost-usd", type=float, default=1.0, help="Kostendeckel für --bulk")
     ap.add_argument("--workers", type=int, default=6, help="parallele Lokale bei --bulk")
-    ap.add_argument("--zeiten-12h", default="", choices=["", "pruefen", "zuruecksetzen"],
-                    help="Webseiten-Zeiten mit altem AM/PM-Lesefehler zeigen bzw. zum Neueinlesen löschen")
+    ap.add_argument("--zeiten-12h", default="", choices=["", "pruefen", "zuruecksetzen", "vergleichen"],
+                    help="Webseiten-Zeiten mit altem AM/PM-Lesefehler zeigen bzw. zum Neueinlesen löschen; "
+                         "vergleichen = OSM-Zeiten mit den Webseiten vergleichen (ohne KI, speichert nichts)")
     ap.add_argument("--hours-recheck", action="store_true",
                     help="Lokale, bei denen bisher keine Öffnungszeiten gefunden wurden, erneut prüfen")
     ap.add_argument("--hours-minutes", type=float, default=25, help="Zeitlimit für den Öffnungszeiten-Nachtrag")
@@ -767,6 +768,10 @@ def main(argv: list[str] | None = None) -> int:
                   f"{t.get('addr:street', '')} {t.get('addr:housenumber', '')} | {lat},{lng} | "
                   f"{t.get('website') or t.get('contact:website') or 'keine Webseite'}", file=sys.stderr)
         print(f"{len(hits)} Treffer in OpenStreetMap", file=sys.stderr)
+        return 0
+    if args.zeiten_12h == "vergleichen":
+        from .zeiten_vergleich import run as run_zeiten_vergleich
+        run_zeiten_vergleich(SupabaseStore())
         return 0
     if args.zeiten_12h:
         from .website_hours import looks_like_12h_misread

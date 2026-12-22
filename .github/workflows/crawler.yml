@@ -27,7 +27,7 @@ on:
         description: "Ort prüfen (kostenlos): 'Breite,Länge', z. B. 48.179,11.406 – zeigt Lokale dort und ihren Stand; optional Umkreis in m als 3. Wert, z. B. 49.385,8.37,5000; 'kandidaten' = gefundene Webseiten Lokalen zuordnen"
         default: ""
       zeiten_12h:
-        description: "Öffnungszeiten mit AM/PM-Lesefehler (kostenlos): 'pruefen' zeigt sie, 'zuruecksetzen' lässt sie neu einlesen"
+        description: "Öffnungszeiten mit AM/PM-Lesefehler (kostenlos): 'pruefen' zeigt sie, 'zuruecksetzen' lässt sie neu einlesen; 'vergleichen' = OSM-Zeiten mit den Webseiten vergleichen (speichert nichts)"
         default: ""
       suche_name:
         description: "Lokal nach Namen suchen (kostenlos): zeigt Webseite und gespeicherte Gerichte"
@@ -137,7 +137,7 @@ jobs:
         working-directory: crawler
         run: python -m guenstig_crawler --suche-name "${{ github.event.inputs.suche_name }}"
 
-      - name: Öffnungszeiten AM/PM-Fehler (kostenlos)
+      - name: Öffnungszeiten prüfen/vergleichen (kostenlos)
         if: ${{ (github.event.inputs.zeiten_12h || '') != '' }}
         working-directory: crawler
         run: python -m guenstig_crawler --zeiten-12h "${{ github.event.inputs.zeiten_12h }}"
