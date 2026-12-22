@@ -31,6 +31,14 @@ _CLOCK = re.compile(r"(?<!\d)(\d{1,2})(?:\s?[:.]\s?(\d{2}))?(?!\d)\s*([ap]\.?\s?
 # Mehrere Standorte oder Saison-Zeiten: unklar, was gerade gilt
 _UNCLEAR = re.compile(r"sommer|winter|saison|januar|februar|märz|april|\bmai\b|juni|juli|august|"
                       r"september|oktober|november|dezember|filiale|standorte", re.I)
+# Nur Liefer- oder Mittagszeiten, keine Öffnungszeiten (Probe 22.12.2026: Sushi For
+# You Berlin, Mittagsangebot 11–15 Uhr als Öffnungszeit gelesen)
+_OTHER_TIMES = re.compile(r"liefer|mittag|lunch|angebot|buffet|brunch|küche|kitchen", re.I)
+_OPENING = re.compile(r"öffnungszeit|oeffnungszeit|geöffnet|ruhetag|opening|\bopen\b", re.I)
+
+
+def is_unclear(snippet: str) -> bool:
+    return bool(_UNCLEAR.search(snippet) or (_OTHER_TIMES.search(snippet) and not _OPENING.search(snippet)))
 
 
 def text_print(snippet: str) -> str:
@@ -128,7 +136,7 @@ def run(store, extractor, *, probe: int = 0, only_changed: bool = False, limit: 
                 if only_changed:
                     store.save_text_hours(r["id"], None, None)
                 return r, "kein_text", {}, ""
-            if _UNCLEAR.search(snippet):  # spart auch den KI-Aufruf
+            if is_unclear(snippet):  # spart auch den KI-Aufruf
                 if not probe:
                     store.save_text_hours(r["id"], None, text_print(snippet))
                 return r, "unklar", {}, snippet

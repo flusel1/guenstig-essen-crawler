@@ -112,3 +112,12 @@ def test_refresh_behaelt_gelesene_zeiten(monkeypatch):
     _refresh(monkeypatch, [lokal("b", "https://di-sa.example/", text="neu", web=WEB)])  # schon vorgemerkt
     _refresh(monkeypatch, [lokal("c", "https://jetzt-schema.example/", text=alt, web=OSM)])
     assert rufe == [("a", "neu"), ("c", WEB, None)]
+
+
+def test_liefer_und_mittagszeiten_sind_unklar():
+    from guenstig_crawler.zeiten_text import is_unclear
+    assert is_unclear("Mittags-Angebot\nnur lieferbar von Montag-Freitag von 11:00 Uhr bis 15:00 Uhr")
+    assert is_unclear("Liefer\nzeiten\nMontag\n11:30 - 14:30")
+    assert is_unclear("Warme Küche\nMontag – Freitag\n16:30 – 22:00")
+    assert not is_unclear("Mittagstisch 11:30 – 15:00\nÖffnungszeiten\nMontag 11:30 – 24:00 Uhr")
+    assert not is_unclear("Mo - So\n18:00 - 23:00 Uhr")
