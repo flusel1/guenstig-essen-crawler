@@ -20,7 +20,7 @@ from .extract import QuotaExhausted
 from .fetch import PoliteFetcher, _with_browser_if_needed
 from .osm import EXTRA_WEBSITES
 from .website_hours import read_hours, usable_schema_hours
-from .zeiten_vergleich import _format, compare_hours, comparable
+from .zeiten_vergleich import _format, _open_minutes, compare_hours, comparable
 
 NEW_TEXT = "neu"
 MAX_USD = 7.0
@@ -72,6 +72,31 @@ def check_hours(hours: dict, snippet: str) -> dict:
             if int(value[:2]) * 60 + int(value[3:]) not in known:
                 return {}
     return clean
+
+
+def too_different(osm: dict, web: dict) -> bool:
+    """Fehlen gegenüber OSM zwei oder mehr Tage oder über die Hälfte der Zeit, hat die
+    KI meist nur einen Teil gelesen (Lauf vom 22.12.2026: milja und schäfa nur Sa/So,
+    Hard Rock Cafe Köln ohne Fr/Sa). Dann lieber OSM, sonst fehlt ein offenes Lokal."""
+    lost = compare_hours(osm, web).get("zuviel", [])
+    ours, theirs = (sum(len(_open_minutes(r)) for r in h.values()) for h in (osm, web))
+    return len(lost) >= 2 or theirs < ours / 2
+
+
+def clean_up(store) -> int:
+    """Schon gespeicherte Text-Zeiten nachträglich prüfen (ohne KI, ohne Webseiten):
+    unglaubwürdige löschen, dann gelten wieder die OSM-Zeiten."""
+    count = 0
+    for r in store.restaurants_with_osm_hours():
+        text, web = r.get("web_hours_text"), r.get("web_hours")
+        if not text or not web or not too_different(r["hours"], web):
+            continue
+        store.save_text_hours(r["id"], None, text)
+        count += 1
+        print(f"ZURÜCK | {r['id']} | {r['name']} | OSM: {_format(r['hours'])} | Webseite: {_format(web)}",
+              file=sys.stderr)
+    print(f"Text-Zeiten geprüft: {count} Lokale zurück auf OSM", file=sys.stderr)
+    return count
 
 
 def read_page(website: str, fetcher) -> tuple[dict | None, str]:
@@ -147,6 +172,8 @@ def run(store, extractor, *, probe: int = 0, only_changed: bool = False, limit: 
                     return None
                 asked[0] += 1
             hours = check_hours(extractor.extract_hours(snippet), snippet)
+            if hours and too_different(r["hours"], hours):
+                hours = {}
             if not probe:
                 store.save_text_hours(r["id"], hours, text_print(snippet))
             return r, "gelesen" if hours else "unklar", hours, snippet

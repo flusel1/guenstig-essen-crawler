@@ -629,7 +629,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-cost-usd", type=float, default=1.0, help="Kostendeckel für --bulk")
     ap.add_argument("--workers", type=int, default=6, help="parallele Lokale bei --bulk")
     ap.add_argument("--zeiten-12h", default="", choices=["", "pruefen", "zuruecksetzen", "vergleichen",
-                                                              "texte_probe", "texte_lesen"],
+                                                              "texte_probe", "texte_lesen", "texte_pruefen"],
                     help="Webseiten-Zeiten mit altem AM/PM-Lesefehler zeigen bzw. zum Neueinlesen löschen; "
                          "vergleichen = OSM-Zeiten mit den Webseiten vergleichen (ohne KI, speichert nichts); "
                          "texte_probe/texte_lesen = Zeiten aus dem Text der Webseite mit bezahlter "
@@ -779,6 +779,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.zeiten_12h == "vergleichen":
         from .zeiten_vergleich import run as run_zeiten_vergleich
         run_zeiten_vergleich(SupabaseStore())
+        return 0
+    if args.zeiten_12h == "texte_pruefen":
+        from .zeiten_text import clean_up
+        clean_up(SupabaseStore())
         return 0
     if args.zeiten_12h in ("texte_probe", "texte_lesen"):
         from .extract import GeminiExtractor

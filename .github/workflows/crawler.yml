@@ -27,7 +27,7 @@ on:
         description: "Ort prüfen (kostenlos): 'Breite,Länge', z. B. 48.179,11.406 – zeigt Lokale dort und ihren Stand; optional Umkreis in m als 3. Wert, z. B. 49.385,8.37,5000; 'kandidaten' = gefundene Webseiten Lokalen zuordnen"
         default: ""
       zeiten_12h:
-        description: "Öffnungszeiten mit AM/PM-Lesefehler (kostenlos): 'pruefen' zeigt sie, 'zuruecksetzen' lässt sie neu einlesen; 'vergleichen' = OSM-Zeiten mit den Webseiten vergleichen (speichert nichts); BEZAHLT (höchstens 7 $): 'texte_probe' = 40 Lokale aus dem Text lesen, speichert nichts; 'texte_lesen' = alle, speichert"
+        description: "Öffnungszeiten mit AM/PM-Lesefehler (kostenlos): 'pruefen' zeigt sie, 'zuruecksetzen' lässt sie neu einlesen; 'vergleichen' = OSM-Zeiten mit den Webseiten vergleichen (speichert nichts); BEZAHLT (höchstens 7 $): 'texte_probe' = 40 Lokale aus dem Text lesen, speichert nichts; 'texte_lesen' = alle, speichert; kostenlos: 'texte_pruefen' = unglaubwürdige Text-Zeiten zurück auf OSM"
         default: ""
       suche_name:
         description: "Lokal nach Namen suchen (kostenlos): zeigt Webseite und gespeicherte Gerichte"

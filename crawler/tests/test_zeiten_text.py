@@ -121,3 +121,18 @@ def test_liefer_und_mittagszeiten_sind_unklar():
     assert is_unclear("Warme Küche\nMontag – Freitag\n16:30 – 22:00")
     assert not is_unclear("Mittagstisch 11:30 – 15:00\nÖffnungszeiten\nMontag 11:30 – 24:00 Uhr")
     assert not is_unclear("Mo - So\n18:00 - 23:00 Uhr")
+
+
+def test_zu_grosse_abweichung_bleibt_bei_osm():
+    from guenstig_crawler.zeiten_text import clean_up, too_different
+    alle = {str(d): [["09:00", "22:00"]] for d in range(1, 8)}
+    nur_we = {"6": alle["6"], "7": alle["7"]}
+    assert too_different(alle, nur_we)
+    assert too_different(alle, {d: [["11:30", "14:30"]] for d in alle})  # nur mittags gelesen
+    assert not too_different(OSM, WEB)  # Maya: ein Tag getauscht
+    assert not too_different(WEB, alle)  # mehr offen als bisher
+    store, ki, _ = lesen([{**lokal("a", "https://di-sa.example/"), "hours": alle}], KI(nur_we))
+    assert store.zeiten[0][1] == {}
+    store = Store([{**lokal("falsch", "x", text="abc", web=nur_we), "hours": alle},
+                   lokal("gut", "x", text="abc", web=WEB), lokal("schema", "x", web=nur_we)])
+    assert clean_up(store) == 1 and store.zeiten == [("falsch", None, "abc")]
