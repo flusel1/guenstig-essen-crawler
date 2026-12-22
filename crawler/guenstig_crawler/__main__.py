@@ -810,6 +810,10 @@ def main(argv: list[str] | None = None) -> int:
         from .kandidaten import run as run_kandidaten
         run_kandidaten(SupabaseStore(), PoliteFetcher())
         return 0
+    if args.pruef_ort.strip().lower() in ("eiscafes", "eiscafes,entfernen"):  # zeigen bzw. löschen
+        from .eiscafe import clean_up
+        clean_up(SupabaseStore(), delete=args.pruef_ort.strip().lower().endswith("entfernen"))
+        return 0
     if args.pruef_ort.strip().lower().startswith("fotos"):  # Foto-Karten zählen, z. B. "fotos,1500"
         from .refresh import count_photo_menus
         size = args.pruef_ort.partition(",")[2].strip()

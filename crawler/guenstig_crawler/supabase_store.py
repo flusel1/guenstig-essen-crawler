@@ -221,6 +221,16 @@ class SupabaseStore:
                                             "regular_prices": []}))
         return rows
 
+    def all_names(self) -> list[dict]:
+        """Alle Lokale mit Name, Adresse und Webseite."""
+        return self._all("restaurants", {"select": "id,name,address,website", "order": "id"})
+
+    def delete_restaurants(self, ids: list[str]) -> None:
+        """Lokale löschen, ihre Gerichte löscht die Datenbank mit (on delete cascade)."""
+        for i in range(0, len(ids), 100):
+            self._check(self.session.delete(f"{self.url}/restaurants", params={
+                "id": "in.(" + ",".join(ids[i:i + 100]) + ")"}, timeout=60))
+
     def restaurants_near(self, lat: float, lng: float, radius_m: int) -> list[dict]:
         """Alle gespeicherten Lokale im Rechteck um den Kreis (grob, Feinschnitt macht der Aufrufer)."""
         dlat = radius_m / 111_000

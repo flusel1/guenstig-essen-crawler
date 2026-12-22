@@ -12,6 +12,7 @@ from pathlib import Path
 
 import requests
 
+from .eiscafe import is_ice_cafe
 from .opening_hours import parse_opening_hours
 
 OVERPASS_URLS = [
@@ -88,6 +89,8 @@ def element_to_restaurant(el: dict) -> dict | None:
     lat = el.get("lat") or el.get("center", {}).get("lat")
     lng = el.get("lon") or el.get("center", {}).get("lon")
     if not name or lat is None or lng is None:
+        return None
+    if is_ice_cafe(name, tags.get("cuisine", "")):
         return None
     street = " ".join(filter(None, [tags.get("addr:street"), tags.get("addr:housenumber")]))
     city = " ".join(filter(None, [tags.get("addr:postcode"), tags.get("addr:city")]))
@@ -224,6 +227,31 @@ def _try_servers(query: str) -> list[dict]:
             return restaurants
         print(f"Overpass {url}: 0 Lokale", file=sys.stderr)
     return []
+
+
+def fetch_ice_cuisine_ids(regions: list[dict]) -> set[str]:
+    """Lokale in den Regionen, die laut OSM-Küche Eiscafés sind (für das Aufräumen)."""
+    ids: set[str] = set()
+    for g in regions:
+        query = (f'[out:json][timeout:120];nwr["amenity"~"^({AMENITIES})$"]["cuisine"~"ice_cream"]["name"]'
+                 f'(around:{int(g["radius_km"] * 1000)},{g["lat"]},{g["lng"]});out tags;')
+        for url in OVERPASS_URLS:
+            try:
+                resp = requests.post(url, data={"data": query}, headers={"User-Agent": USER_AGENT}, timeout=150)
+                if resp.status_code != 200:
+                    continue
+                payload = resp.json()
+            except (requests.RequestException, ValueError) as e:
+                print(f"Overpass {url}: {e}", file=sys.stderr)
+                continue
+            if payload.get("remark"):  # Abfrage abgebrochen, Antwort unvollständig
+                continue
+            ids.update(f"osm-{el['type']}-{el['id']}" for el in payload.get("elements", [])
+                       if is_ice_cafe(el["tags"]["name"], el["tags"].get("cuisine", "")))
+            break
+        else:
+            print(f"Küchen-Angaben für {g['name']} nicht abrufbar, dort zählt nur der Name", file=sys.stderr)
+    return ids
 
 
 def build_search_query(text: str, regions: list[dict]) -> str:

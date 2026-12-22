@@ -13,6 +13,8 @@ import re
 import sys
 import unicodedata
 
+from .eiscafe import is_ice_cafe
+
 BUCKET = "overturemaps-us-west-2"
 SAME_PLACE_M = 150
 SAME_SITE_M = 1000  # gleiche Webseite in diesem Abstand = dasselbe Lokal
@@ -134,7 +136,7 @@ def row_to_place(x: dict) -> dict | None:
     if x.get("operating_status") in ("permanently_closed", "temporarily_closed"):
         return None
     name = ((x.get("names") or {}).get("primary") or "").strip()
-    if not name:
+    if not name or is_ice_cafe(name):
         return None
     b = x["bbox"]
     addr = (x.get("addresses") or [{}])[0] or {}
