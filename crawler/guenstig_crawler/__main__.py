@@ -223,7 +223,9 @@ def nachtrag_by_name(text: str, entries: dict | None = None) -> dict:
 def run_nachtrag(store: SupabaseStore, fetcher: PoliteFetcher, extractor,
                  max_per_restaurant: int, entries: dict | None = None) -> int:
     """Lokale aus webseiten_nachtrag.json, die noch nie ausgewertet wurden,
-    einmal auswerten und speichern. Danach übernimmt das Auffrischen."""
+    einmal auswerten und speichern. Danach übernimmt das Auffrischen.
+    Bei schon eingelesenen Lokalen werden nur abweichende Öffnungszeiten auf
+    die von Hand geprüften ("opening_hours") gesetzt, ohne KI."""
     entries = EXTRA_WEBSITES if entries is None else entries
     if not entries:
         return 0
@@ -232,6 +234,11 @@ def run_nachtrag(store: SupabaseStore, fetcher: PoliteFetcher, extractor,
     for rid, e in entries.items():
         k = known.get(rid) or {}
         if k.get("checked_at") and (k.get("website") or e["website"]) == e["website"]:
+            hours = parse_opening_hours(e.get("opening_hours", ""))
+            if hours and hours != k.get("hours"):
+                store.save_hours(rid, hours)
+                print(f"Nachtrag: {e['name']} – Öffnungszeiten korrigiert: {hours}", file=sys.stderr)
+                saved += 1
             continue  # schon mit dieser Webseite eingelesen (neue/geänderte Webseite: neu holen)
         if chain_key({"name": e.get("name", ""), "brand": e.get("kette", "")}):
             continue  # Kettenfiliale: bekommt die Karte in run_chains

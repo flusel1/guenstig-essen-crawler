@@ -208,3 +208,33 @@ def test_run_nachtrag_rereads_when_website_replaced(monkeypatch):
     assert [s[0]["id"] for s in store.saved] == ["osm-node-9"]
     assert store.saved[0][0]["website"] == "https://restaurantnemo.de/"
     assert store.saved[0][0]["hours"] == hours
+
+
+def test_nachtrag_hours_win_over_osm(monkeypatch):
+    """Fall Maya Gröbenzell: OSM sagt Mo offen und Di zu, die Webseite umgekehrt."""
+    entry = osm.load_nachtrag()["osm-node-3899426495"]  # echte Datei
+    soll = {str(d): [["09:00", "22:00"]] for d in range(2, 7)}
+    falsch = {str(d): [["09:00", "22:00"]] for d in (1, 3, 4, 5, 6)}
+
+    class Store(FakeStore):
+        def __init__(self, hours):
+            super().__init__({entry["id"]: {"checked_at": "2026-12-20T00:00:00+00:00",
+                                            "website": entry["website"], "hours": hours}})
+            self.hours = []
+
+        def save_hours(self, rid, hours):
+            self.hours.append((rid, hours))
+
+    # Schon eingelesen: nur die Zeiten ändern, Karte und Gerichte nicht anfassen
+    store = Store(falsch)
+    assert main_mod.run_nachtrag(store, None, None, 0, {entry["id"]: entry}) == 1
+    assert store.hours == [(entry["id"], soll)] and store.saved == []
+    store = Store(soll)  # stimmt schon: nichts tun
+    assert main_mod.run_nachtrag(store, None, None, 0, {entry["id"]: entry}) == 0
+    assert store.hours == []
+
+    # Neues Einlesen aus OSM überschreibt sie nicht wieder
+    monkeypatch.setattr(osm, "EXTRA_WEBSITES", {entry["id"]: entry})
+    el = {"type": "node", "id": 3899426495, "lat": 48.19298, "lon": 11.37222,
+          "tags": {"name": "Maya Coffee & More", "opening_hours": "Mo,We-Sa 09:00-22:00"}}
+    assert osm.element_to_restaurant(el)["hours"] == soll

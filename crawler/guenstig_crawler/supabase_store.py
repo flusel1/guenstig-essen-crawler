@@ -392,6 +392,12 @@ class SupabaseStore:
                                    json={"web_hours": None}, timeout=60)
             self._check(r)
 
+    def save_hours(self, restaurant_id: str, hours: dict) -> None:
+        """Haupt-Öffnungszeiten setzen (sonst aus OSM), z. B. von Hand geprüfte."""
+        r = self.session.patch(f"{self.url}/restaurants", params={"id": f"eq.{restaurant_id}"},
+                               json={"hours": hours}, timeout=30)
+        self._check(r)
+
     def save_web_hours(self, restaurant_id: str, hours: dict) -> None:
         r = self.session.patch(f"{self.url}/restaurants", params={"id": f"eq.{restaurant_id}"},
                                json={"web_hours": hours}, timeout=30)

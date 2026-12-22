@@ -232,5 +232,15 @@
     "address": "Comödien-Platz 1, 90762 Fürth",
     "website": "https://www.gruener-brauhaus.com/speisekarte",
     "hinweis": "OSM-Webseite gruener-brauhaus.de ist nicht erreichbar; Speisekarte liegt auf gruener-brauhaus.com"
+  },
+  {
+    "id": "osm-node-3899426495",
+    "name": "Maya Coffee & More",
+    "lat": 48.19298,
+    "lng": 11.37222,
+    "address": "Kirchenstraße 23, 82194 Gröbenzell",
+    "website": "https://maya-coffee.eatbu.com/?lang=de",
+    "opening_hours": "Tu-Sa 09:00-22:00",
+    "hinweis": "OSM-Zeiten falsch (Mo offen, Di zu). Zeiten laut Webseite, Michael 22.12.2026"
   }
 ]

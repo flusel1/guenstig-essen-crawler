@@ -96,6 +96,8 @@ def element_to_restaurant(el: dict) -> dict | None:
     rid = f"osm-{el['type']}-{el['id']}"
     if rid in EXTRA_WEBSITES:  # von Hand geprüft: gewinnt auch gegen eine tote OSM-Webseite
         website = EXTRA_WEBSITES[rid]["website"]
+        # Von Hand geprüfte Zeiten gewinnen auch gegen falsche OSM-Zeiten (Maya Gröbenzell)
+        raw_hours = EXTRA_WEBSITES[rid].get("opening_hours") or raw_hours
     chain = chain_key(tags)
     if chain and not website:
         website = CHAINS[chain]["website"]
