@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import replace
 from datetime import date
 
 import requests
@@ -265,8 +266,19 @@ class GeminiExtractor:
         return self._parse(self._request(None, snippet)).get("hours_clean", {})
 
     def extract_with_hours(self, source: MenuSource, snippet: str = "") -> tuple[list[dict], dict]:
-        data = self._parse(self._request(source, snippet))
-        return (after_ai(data.get("dishes", []), source), data.get("hours_clean", {}))
+        parts = [source] if source.kind != "images" else [
+            replace(source, images=group) for group in source.image_groups()]
+        raw: list[dict] = []
+        hours: dict = {}
+        for part in parts:
+            data = self._parse(self._request(part, snippet))
+            if not data and source.kind == "images":
+                # Sonst würde eine halbe Karte gespeichert und gälte danach als unverändert
+                raise ValueError("KI-Antwort zu einem Teil der Fotos nicht lesbar")
+            raw.extend(data.get("dishes") or [])
+            hours = hours or data.get("hours_clean", {})
+            snippet = ""  # Auszug nur einmal mitschicken
+        return after_ai(raw, source), hours
 
     def _parse(self, response: dict) -> dict:
         usage = response.get("usageMetadata", {}) if isinstance(response, dict) else {}

@@ -87,3 +87,43 @@ def test_gemini_gets_all_photos_in_high_resolution():
 def test_groq_refuses_photos_instead_of_saving_nothing():
     with pytest.raises(ValueError):
         GroqExtractor(api_key="k").extract(MenuSource("u", "images", images=[("image/png", b"a")]))
+
+
+def _gemini(answers):
+    """Gemini-Attrappe: je Anfrage die nächste Antwort (Liste von Gerichten oder None = kaputt)."""
+    import json as js
+    sent = []
+
+    class Session:
+        def post(self, url, json, **kw):
+            answer = answers[len(sent)]
+            sent.append(json["contents"][0]["parts"])
+            text = "kaputt" if answer is None else js.dumps({"dishes": answer})
+
+            class R:
+                status_code = 200
+                raise_for_status = staticmethod(lambda: None)
+                json = staticmethod(lambda: {"candidates": [{"content": {"parts": [{"text": text}]}}]})
+            return R()
+    return GeminiExtractor(api_key="k", session=Session()), sent
+
+
+def dish(name, price=9.9):
+    return {"name": name, "price": price, "category": "Hauptgericht"}
+
+
+def test_many_photos_are_read_in_small_groups():
+    src = MenuSource("u#bilder", "images", images=[("image/png", bytes([i])) for i in range(14)])
+    gemini, sent = _gemini([[dish("Schnitzel")], [dish("Gulasch")], [], [dish("Schnitzel"), dish("Pizza")]])
+    dishes, _ = gemini.extract_with_hours(src, "Mo-So 11-23 Uhr")
+    assert [d["name"] for d in dishes] == ["Schnitzel", "Gulasch", "Pizza"]  # Doppeltes nur einmal
+    assert [len(parts) - 1 for parts in sent] == [4, 4, 4, 2] and src.ai_requests == 4
+    assert ["11-23 Uhr" in parts[0]["text"] for parts in sent] == [True, False, False, False]
+    assert MenuSource("u", "pdf", data=b"x").ai_requests == 1
+
+
+def test_unreadable_answer_for_one_group_fails_whole_menu():
+    src = MenuSource("u#bilder", "images", images=[("image/png", bytes([i])) for i in range(6)])
+    gemini, _ = _gemini([[dish("Schnitzel")], None])
+    with pytest.raises(ValueError):
+        gemini.extract(src)

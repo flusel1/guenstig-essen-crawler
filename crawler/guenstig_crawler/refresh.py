@@ -292,7 +292,7 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
     try:
         for s in worth_ai:
             found = extractor.extract(s)
-            calls += 1
+            calls += s.ai_requests
             for d in found:
                 d["source"] = s.url
             new_by_source[s.url] = found

@@ -84,7 +84,7 @@ def crawl_restaurant(r: dict, fetcher: PoliteFetcher, extractor,
                 snippet = ""  # Auszug nur einmal mitschicken
             else:
                 found = extractor.extract(s)
-            calls += 1
+            calls += s.ai_requests
         except QuotaExhausted:
             raise
         except Exception as e:  # noqa: BLE001

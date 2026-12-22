@@ -32,6 +32,9 @@ MAX_BYTES = 8_000_000
 IMAGE_PAGE_WORDS = ("karte", "speise", "menu", "menü", "mittag", "lunch", "gericht")
 IMAGE_NAME_WORDS = ("speise", "mittag", "wochenkarte", "tageskarte")
 MAX_MENU_IMAGES = 15
+# So viele Fotos je KI-Anfrage. Bei 14 auf einmal übersah die KI Gerichte: dieselben
+# Bilder ergaben erst 30, dann 23 Gerichte (Wirtshaus in Gröbenzell, 22.12.2026)
+IMAGES_PER_REQUEST = 4
 MIN_IMAGE_BYTES = 40_000  # kleiner: Logo, Symbol, Vorschaubild
 MAX_IMAGES_BYTES = 13_000_000  # Gemini nimmt höchstens 20 MB je Anfrage (Base64 braucht ein Drittel mehr)
 IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp")
@@ -84,6 +87,15 @@ class MenuSource:
     html: str = ""  # bei HTML: Quelltext (nur Startseite, für Öffnungszeiten)
     final_url: str = ""  # Adresse der Startseite nach Weiterleitungen
     images: list[tuple[str, bytes]] = field(default_factory=list)  # bei Fotos: (Bildtyp, Rohdaten)
+
+    def image_groups(self) -> list[list[tuple[str, bytes]]]:
+        """Fotos in kleinen Gruppen, eine KI-Anfrage je Gruppe."""
+        return [self.images[i:i + IMAGES_PER_REQUEST] for i in range(0, len(self.images), IMAGES_PER_REQUEST)]
+
+    @property
+    def ai_requests(self) -> int:
+        """So viele KI-Anfragen braucht diese Quelle."""
+        return len(self.image_groups()) if self.kind == "images" else 1
 
     @property
     def _raw(self) -> bytes:
