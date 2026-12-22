@@ -70,6 +70,7 @@ insert into regions (name, lat, lng, radius_km) values
   ('Berlin',   52.5200, 13.4050, 22),
   ('Hamburg',  53.5511,  9.9937, 17),
   ('Frankfurt', 50.1106, 8.6821, 13),  -- Römer, ganzes Stadtgebiet
+  ('Kassel', 51.3100, 9.4600, 9),  -- ganzes Stadtgebiet samt nahem Umland
   -- Speyer + Rhein-Pfalz-Kreis: mehrere kleine Kreise, damit Ludwigshafen-Mitte
   -- und Mannheim nicht mit abgefragt werden (Frankenthal liegt im Nord-Kreis).
   ('Speyer',                  49.3120, 8.4050, 6),
