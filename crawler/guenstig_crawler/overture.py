@@ -136,7 +136,7 @@ def row_to_place(x: dict) -> dict | None:
     if x.get("operating_status") in ("permanently_closed", "temporarily_closed"):
         return None
     name = ((x.get("names") or {}).get("primary") or "").strip()
-    if not name or is_ice_cafe(name):
+    if not name or is_ice_cafe(name, website=(x.get("websites") or [""])[0] or ""):
         return None
     b = x["bbox"]
     addr = (x.get("addresses") or [{}])[0] or {}

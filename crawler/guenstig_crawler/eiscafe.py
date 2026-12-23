@@ -12,7 +12,7 @@ import unicodedata
 
 ICE_NAME = re.compile(
     r"\beis\b"  # "Campo Eis", "Eis-Café", "Eis Paolo"
-    r"|\beis(caf|kaf|diele|salon|manufaktur|laden|labor|palast|piraten|schleckerei|werkstatt|konditorei)"
+    r"|\beis(caf|kaf|diele|salon|manufaktur|laden|labor|palast|piraten|schleckerei|werkstatt|konditorei|cuisine|kult)"
     r"|gelat[eio]"  # Gelato, Gelateria, Gelati, Cremagelato
     r"|\bice ?(cafe|caffe|cream)")
 FOOD_NAME = re.compile(
@@ -29,11 +29,12 @@ def _plain(text: str) -> str:
     return "".join(c for c in s if not unicodedata.combining(c))
 
 
-def is_ice_cafe(name: str, cuisine: str = "") -> bool:
-    """name: Name des Lokals, cuisine: OSM-Angabe wie "ice_cream;coffee_shop"."""
+def is_ice_cafe(name: str, cuisine: str = "", website: str = "") -> bool:
+    """name: Name des Lokals, cuisine: OSM-Angabe wie "ice_cream;coffee_shop".
+    Auch die Webadresse kann eine richtige Küche verraten (trattoria-familato.berlin)."""
     plain = _plain(name)
     kitchen = {c.strip() for c in (cuisine or "").lower().split(";") if c.strip()}
-    if FOOD_NAME.search(plain) or kitchen & FOOD_CUISINES:
+    if FOOD_NAME.search(plain) or FOOD_NAME.search(_plain(website)) or kitchen & FOOD_CUISINES:
         return False
     if ICE_NAME.search(plain):
         return True
@@ -46,8 +47,12 @@ def clean_up(store, delete: bool = False) -> list[dict]:
     from .osm import fetch_ice_cuisine_ids
 
     tagged = fetch_ice_cuisine_ids(store.regions())
-    rows = [r for r in store.all_names() if is_ice_cafe(r["name"]) or r["id"] in tagged]
+    rows = [r for r in store.all_names()
+            if is_ice_cafe(r["name"], website=r.get("website") or "") or r["id"] in tagged]
     prices = store.dish_prices([r["id"] for r in rows])
+    # Nur über die Küche erkannt, aber mit Gerichten: Cafés mit richtiger Karte
+    # (z. B. Fräulein Menke) behalten
+    rows = [r for r in rows if is_ice_cafe(r["name"], website=r.get("website") or "") or not prices.get(r["id"])]
     for r in sorted(rows, key=lambda r: (-len(prices.get(r["id"], [])), r["name"])):
         print(f"  {r['name']} | {len(prices.get(r['id'], []))} Gerichte | {r['id']} | "
               f"{r.get('address') or ''} | {r.get('website') or ''}", file=sys.stderr)

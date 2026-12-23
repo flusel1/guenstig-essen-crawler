@@ -90,12 +90,12 @@ def element_to_restaurant(el: dict) -> dict | None:
     lng = el.get("lon") or el.get("center", {}).get("lon")
     if not name or lat is None or lng is None:
         return None
-    if is_ice_cafe(name, tags.get("cuisine", "")):
-        return None
     street = " ".join(filter(None, [tags.get("addr:street"), tags.get("addr:housenumber")]))
     city = " ".join(filter(None, [tags.get("addr:postcode"), tags.get("addr:city")]))
     raw_hours = tags.get("opening_hours", "")
     website = tags.get("website") or tags.get("contact:website") or tags.get("brand:website") or ""
+    if is_ice_cafe(name, tags.get("cuisine", ""), website):
+        return None
     rid = f"osm-{el['type']}-{el['id']}"
     if rid in EXTRA_WEBSITES:  # von Hand geprüft: gewinnt auch gegen eine tote OSM-Webseite
         website = EXTRA_WEBSITES[rid]["website"]
@@ -247,7 +247,8 @@ def fetch_ice_cuisine_ids(regions: list[dict]) -> set[str]:
             if payload.get("remark"):  # Abfrage abgebrochen, Antwort unvollständig
                 continue
             ids.update(f"osm-{el['type']}-{el['id']}" for el in payload.get("elements", [])
-                       if is_ice_cafe(el["tags"]["name"], el["tags"].get("cuisine", "")))
+                       if is_ice_cafe(el["tags"]["name"], el["tags"].get("cuisine", ""),
+                                      el["tags"].get("website") or el["tags"].get("contact:website") or ""))
             break
         else:
             print(f"Küchen-Angaben für {g['name']} nicht abrufbar, dort zählt nur der Name", file=sys.stderr)

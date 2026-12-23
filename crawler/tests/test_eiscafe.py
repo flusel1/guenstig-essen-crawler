@@ -32,6 +32,11 @@ def test_cuisine():
     assert not is_ice_cafe("Venezia", "coffee_shop")
 
 
+def test_website_shows_real_kitchen():
+    assert not is_ice_cafe("Familato Gelato Naturale", website="https://www.trattoria-familato.berlin/")
+    assert is_ice_cafe("Eiscafé Eliza", website="https://eiscafe-eliza.de/")
+
+
 def test_both_sources_skip_ice_cafes():
     def el(**tags):
         return {"type": "node", "id": 1, "lat": 51.3, "lon": 9.4, "tags": {"amenity": "cafe", **tags}}
@@ -56,11 +61,11 @@ def test_clean_up_only_deletes_on_request(monkeypatch):
 
         def regions(self): return []
         def all_names(self):
-            return [{"id": "a", "name": "Eiscafé Roma"}, {"id": "b", "name": "Roma"}, {"id": "c", "name": "Wirt"}]
-        def dish_prices(self, ids): return {"a": [7.5]}
+            return [{"id": "a", "name": "Eiscafé Roma"}, {"id": "b", "name": "Roma"}, {"id": "d", "name": "Menke"}, {"id": "c", "name": "Wirt"}]
+        def dish_prices(self, ids): return {"a": [7.5], "d": [9.5]}
         def delete_restaurants(self, ids): self.deleted = ids
 
-    monkeypatch.setattr(osm, "fetch_ice_cuisine_ids", lambda regions: {"b"})
+    monkeypatch.setattr(osm, "fetch_ice_cuisine_ids", lambda regions: {"b", "d"})
     st = Store()
     assert [r["id"] for r in eiscafe.clean_up(st)] == ["a", "b"] and st.deleted is None
     eiscafe.clean_up(st, delete=True)
