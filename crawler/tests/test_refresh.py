@@ -24,6 +24,30 @@ def test_price_fingerprint_ignores_non_price_changes():
     assert price_lines("x\nPizza 8,50") == ["Pizza 8,50"]
 
 
+def test_split_euro_sign_is_noticed():
+    """Gasthaus zur Alten Schule (Gröbenzell): "€" und Zahl stehen in eigenen Zeilen.
+    Der Fingerabdruck war dadurch leer und Änderungen der Karte fielen nie auf."""
+    menu = "€\n30\nWiener Schnitzel\nBratkartoffeln\n€\n30\n€\n12,5\nKinderschnitzel\n€\n12,5"
+    assert price_lines(menu) == ["30", "30", "12,5", "12,5"]
+    a = MenuSource("u", "html", text=menu)
+    b = MenuSource("u", "html", text=menu.replace("30", "28"))
+    empty = MenuSource("u", "html", text="ohne Preise").price_fingerprint
+    assert not b.same_as(a.price_fingerprint) and not a.same_as(empty)
+    assert price_lines("9\n€\nSuppe\n14\nEUR\nGulasch") == ["9", "14"]
+
+
+def test_split_euro_sign_keeps_other_fingerprints():
+    """Überwiegend normale Karten behalten ihren Fingerabdruck (sonst KI für alle)."""
+    assert price_lines("Pizza 8,50 €\nPasta 9,50 €\n€\n9\nSuppe") == ["Pizza 8,50 €", "Pasta 9,50 €"]
+    assert price_lines("8,50\n€\nPizza\n0\nWarenkorb\n2026") == ["8,50"]
+
+
+def test_trim_keeps_split_prices():
+    filler = [f"Text über unsere Geschichte Zeile {i} " * 3 for i in range(300)]
+    out = trim_to_prices("\n".join(filler[:150] + ["Pizza 8,50 €"] + filler[150:] + ["€", "14", "Gulasch"]))
+    assert "Gulasch" in out and "Pizza" in out and "Zeile 100 " not in out
+
+
 def test_trim_keeps_prices_and_head():
     filler = [f"Text über unsere Geschichte Zeile {i} " * 3 for i in range(300)]
     lines = ["Wochenkarte KW 50"] + filler[:150] + ["Gulasch", "mit Knödel", "9,90 €"] + filler[150:]

@@ -51,11 +51,35 @@ def has_prices(text: str) -> bool:
     return len(PRICE_RE.findall(text)) >= 3
 
 
+# Manche Baukästen (Squarespace) setzen Währungszeichen und Zahl in eigene Zeilen:
+# "€" / "30" / "Wiener Schnitzel" (Gasthaus zur Alten Schule Gröbenzell, 23.12.2026)
+_CURRENCY_LINE = re.compile(r"^(?:€|EUR|Euro)$", re.I)
+_NUMBER_LINE = re.compile(r"^\d{1,3}(?:[.,]\d{1,2})?$")
+
+
+def split_price_numbers(lines: list[str]) -> list[int]:
+    """Zeilen, in denen nur die Zahl eines Preises steht, dessen "€" allein in der
+    Zeile davor oder danach steht. Preise wie "12,50" erkennt schon PRICE_RE."""
+    bare = [line.strip() for line in lines]
+    return [i for i, line in enumerate(bare)
+            if _NUMBER_LINE.match(line) and not PRICE_RE.search(line)
+            and any(_CURRENCY_LINE.match(n) for n in bare[max(0, i - 1):i] + bare[i + 1:i + 2])]
+
+
 def price_lines(text: str) -> list[str]:
     """Nur die Zeilen mit Preisen, Leerraum vereinheitlicht. Daran erkennt der
     Crawler, ob sich die Speisekarte geändert hat. Datum, Cookie-Hinweise,
-    Besucherzähler usw. ändern sich ständig, lösen so aber keinen KI-Aufruf aus."""
-    return [" ".join(line.split()) for line in text.splitlines() if PRICE_RE.search(line)]
+    Besucherzähler usw. ändern sich ständig, lösen so aber keinen KI-Aufruf aus.
+
+    Zahlen mit getrenntem "€" zählen nur mit, wenn die Karte überwiegend so
+    geschrieben ist. Sonst bekämen auch bisher gut erkannte Webseiten einen neuen
+    Fingerabdruck und müssten alle noch einmal durch die KI."""
+    lines = text.splitlines()
+    keep = {i for i, line in enumerate(lines) if PRICE_RE.search(line)}
+    split = split_price_numbers(lines)
+    if len(split) > len(keep):
+        keep.update(split)
+    return [" ".join(lines[i].split()) for i in sorted(keep)]
 
 
 TRIM_FROM_CHARS = 6_000  # kürzere Seiten bleiben ganz
@@ -70,8 +94,9 @@ def trim_to_prices(text: str) -> str:
         return text
     lines = text.splitlines()
     keep = set(range(min(TRIM_HEAD, len(lines))))
+    split = set(split_price_numbers(lines))
     for i, line in enumerate(lines):
-        if PRICE_RE.search(line):
+        if i in split or PRICE_RE.search(line):
             keep.update(range(max(0, i - TRIM_CONTEXT), min(len(lines), i + TRIM_CONTEXT + 1)))
     if len(keep) <= TRIM_HEAD:
         return text  # keine Preise erkannt: lieber alles schicken
