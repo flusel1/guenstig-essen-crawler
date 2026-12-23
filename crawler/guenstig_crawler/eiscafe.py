@@ -12,9 +12,11 @@ import unicodedata
 
 ICE_NAME = re.compile(
     r"\beis\b"  # "Campo Eis", "Eis-Café", "Eis Paolo"
-    r"|\beis(caf|kaf|diele|salon|manufaktur|laden|labor|palast|piraten|schleckerei|werkstatt|konditorei|cuisine|kult)"
+    r"|\beis(caf|kaf|diele|salon|manufaktur|laden|labor|palast|piraten|schleckerei|werkstatt|konditorei|cuisine|kult|lust|quartier)"
     r"|gelat[eio]"  # Gelato, Gelateria, Gelati, Cremagelato
     r"|\bice ?(cafe|caffe|cream)")
+# Webadresse einer Eisdiele, auch wenn der Name nichts sagt ("Böer Thorsten", eiscafe-sardegna.de)
+ICE_SITE = re.compile(r"^(https?://)?([^/]*[^a-z/])?(eis-?(cafe|caffe|diele|salon|manufaktur)|gelateria)", re.I)
 FOOD_NAME = re.compile(
     r"restaurant|ristorante|ristau|pizz|pinsa|pinser|trattoria|osteria|taverna|bistro|gasthaus|gasthof|gaststatte"
     r"|wirtshaus|imbiss|burger|grill|pasta|kebap|kebab|doner|sushi|mittagstisch")
@@ -31,12 +33,13 @@ def _plain(text: str) -> str:
 
 def is_ice_cafe(name: str, cuisine: str = "", website: str = "") -> bool:
     """name: Name des Lokals, cuisine: OSM-Angabe wie "ice_cream;coffee_shop".
-    Auch die Webadresse kann eine richtige Küche verraten (trattoria-familato.berlin)."""
+    Auch die Webadresse kann eine richtige Küche verraten (trattoria-familato.berlin)
+    oder eine Eisdiele (eiscafe-sardegna.de)."""
     plain = _plain(name)
     kitchen = {c.strip() for c in (cuisine or "").lower().split(";") if c.strip()}
     if FOOD_NAME.search(plain) or FOOD_NAME.search(_plain(website)) or kitchen & FOOD_CUISINES:
         return False
-    if ICE_NAME.search(plain):
+    if ICE_NAME.search(plain) or ICE_SITE.search(website or ""):
         return True
     return "ice_cream" in kitchen and kitchen <= SWEET_CUISINES
 

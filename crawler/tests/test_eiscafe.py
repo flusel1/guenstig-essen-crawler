@@ -37,6 +37,14 @@ def test_website_shows_real_kitchen():
     assert is_ice_cafe("Eiscafé Eliza", website="https://eiscafe-eliza.de/")
 
 
+def test_website_shows_ice_cafe():
+    assert is_ice_cafe("Böer Thorsten", website="http://www.eiscafe-sardegna.de")
+    assert is_ice_cafe("Eislust Kassel") and is_ice_cafe("Eisquartier")
+    assert not is_ice_cafe("Wirt", website="https://www.reiscafe.de/")
+    assert not is_ice_cafe("Wirt", website="https://wirt.de/eiscafe-nebenan")
+    assert not is_ice_cafe("Pizzeria Roma", website="https://eiscafe-roma.de")
+
+
 def test_both_sources_skip_ice_cafes():
     def el(**tags):
         return {"type": "node", "id": 1, "lat": 51.3, "lon": 9.4, "tags": {"amenity": "cafe", **tags}}
