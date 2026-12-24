@@ -685,7 +685,7 @@ def main(argv: list[str] | None = None) -> int:
                     help="Zahlen zu gespeicherten Lokalen/Gerichten zeigen (kostenlos, ohne KI)")
     ap.add_argument("--place-ids", type=int, default=0,
                     help="Google-Kennungen suchen: höchstens so viele Essentials-Abrufe (10.000/Monat frei)")
-    ap.add_argument("--place-ids-pro", type=int, default=60,
+    ap.add_argument("--place-ids-pro", type=int, default=40,
                     help="höchstens so viele Namensprüfungen (Place Details Pro, 5.000/Monat frei)")
     ap.add_argument("--place-ids-suche-pro", type=int, default=30,
                     help="höchstens so viele Ersatz-Suchen wie in der App (Text Search Pro, 5.000/Monat frei)")

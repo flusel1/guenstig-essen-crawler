@@ -305,14 +305,15 @@ jobs:
 
       # Google-Kennung (place_id) für Lokale mit Gerichten suchen, damit die App
       # das Foto ohne eigene Google-Suche zeigt. Suche kostenlos, Prüfung
-      # höchstens 250 Essentials- und 60 Pro-Abrufe am Tag (Freimengen
-      # 10.000 bzw. 5.000 im Monat). Ohne Geheimnis GOOGLE_PLACES_KEY übersprungen.
+      # höchstens 160 Essentials- und 40 Pro-Abrufe am Tag, zusammen 200: Das
+      # Google-Tageslimit „GetPlace“ (300) teilt sich der Crawler mit der App,
+      # die es für die Adressauswahl braucht (Freimengen 10.000 bzw. 5.000 im Monat). Ohne Geheimnis GOOGLE_PLACES_KEY übersprungen.
       - name: Google-Kennungen suchen
         if: ${{ (github.event.inputs.kategorien_bezahlt_usd || '') == '' && github.event.inputs.statistik != 'true' && github.event.inputs.google_alle != 'true' && (github.event.inputs.google_vergleich || '') == '' && (github.event.inputs.auswahl_bezahlt_usd || '') == '' && (github.event.inputs.scans_bezahlt_usd || '') == '' && (github.event.inputs.uebersetzen_bezahlt_usd || '') == '' && github.event.inputs.zeiten_neu_suchen != 'true' && (github.event.inputs.pruef_ort || '') == '' && (github.event.inputs.zeiten_12h || '') == '' && (github.event.inputs.suche_name || '') == '' && (github.event.inputs.neu_einlesen || '') == '' && (github.event.inputs.overture || '') == '' && (github.event.inputs.overture_bezahlt_usd || '') == '' && github.event.inputs.test_url == '' && github.event.inputs.bulk_max_cost_usd == '' && github.event.inputs.hours_max_cost_usd == '' && (github.event.inputs.google_vergleich || '') == '' && github.event.inputs.google_alle != 'true' && env.GOOGLE_PLACES_KEY != '' && env.SUPABASE_URL != '' }}
         continue-on-error: true
         timeout-minutes: 25
         working-directory: crawler
-        run: python -m guenstig_crawler --place-ids 250 --place-ids-pro 60 --place-ids-suche-pro 30
+        run: python -m guenstig_crawler --place-ids 160 --place-ids-pro 40 --place-ids-suche-pro 30
 
       - name: Öffnungszeiten-Nachtrag (bezahlte Gemini-KI mit Kostendeckel)
         if: ${{ github.event.inputs.hours_max_cost_usd != '' && github.event.inputs.hours_max_cost_usd != null }}

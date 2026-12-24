@@ -146,6 +146,14 @@ def test_run_refreshes_old_id_for_free_and_skips_second_run_same_day():
     assert pi.run(st2, "k", session=g) == {"uebersprungen": True}
 
 
+def test_refreshing_old_ids_counts_towards_budget():
+    old = (datetime.now(timezone.utc) - timedelta(days=400)).isoformat()
+    rows = [{**R, "id": f"r{i}", "google_place_id": "A", "google_checked_at": old} for i in range(10)]
+    st = Store(rows)
+    stats = pi.run(st, "k", max_essentials=5, session=FakeGoogle([], {"A": place()}))
+    assert len(st.saved) == 4 and stats["offen"] == 6
+
+
 def test_quota_error_stops_run_without_marking():
     st = Store([{**R, "id": "r1"}, {**R, "id": "r2"}])
     stats = pi.run(st, "k", session=FakeGoogle([], {}, status=429))

@@ -158,7 +158,7 @@ class PlacesClient:
     """Zählt die Aufrufe, die etwas kosten könnten (Essentials, Pro)."""
 
     def __init__(self, key: str, session: requests.Session | None = None,
-                 max_essentials: int = 250, max_pro: int = 60, max_search_pro: int = 0):
+                 max_essentials: int = 160, max_pro: int = 40, max_search_pro: int = 0):
         self.key = key
         self.max_search_pro = max_search_pro
         self.session = session or requests.Session()
@@ -212,7 +212,9 @@ class PlacesClient:
         return self._post("places.id,places.displayName,places.types", search_body(r))
 
     def budget_left(self, need_pro: bool = False) -> bool:
-        if self.calls["essentials"] + 2 > self.max_essentials:
+        # Auch die kostenlose Erneuerung zählt: Sie verbraucht das Tageslimit
+        # „GetPlace“ (300), das sich der Crawler mit der App teilt.
+        if self.calls["essentials"] + self.calls["id_pruefung"] + 2 > self.max_essentials:
             return False
         return not need_pro or self.calls["pro"] < self.max_pro
 
@@ -273,7 +275,7 @@ def due(row: dict, now: datetime) -> bool:
     return now - when > timedelta(days=REFRESH_ID_DAYS)
 
 
-def run(store, key: str, max_essentials: int = 250, max_pro: int = 60, max_search_pro: int = 30,
+def run(store, key: str, max_essentials: int = 160, max_pro: int = 40, max_search_pro: int = 30,
         minutes: float = 20, session: requests.Session | None = None,
         once_a_day: bool = True) -> dict:
     now = datetime.now(timezone.utc)
