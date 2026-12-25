@@ -19,6 +19,7 @@ from .website_hours import clean_hours
 
 API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
+FREE_GEMINI_MODELS = [DEFAULT_MODEL, "gemini-3.1-flash-lite"]
 MAX_TEXT_CHARS = 30_000
 
 PROMPT = """Du bekommst den Inhalt einer Restaurant-Webseite oder Speisekarte.
@@ -248,6 +249,8 @@ class GeminiExtractor:
                                   json=body, timeout=120)
             if r.status_code == 402:
                 raise QuotaExhausted(f"Gemini: {r.status_code} {r.text[:200]}")
+            if r.status_code == 429 and "PerDay" in r.text:  # Gratis-Tageslimit: Warten hilft nicht
+                raise QuotaExhausted(f"Gemini: 429 Tageslimit {r.text[:200]}")
             if r.status_code == 429 or r.status_code >= 500:
                 time.sleep(20 * (attempt + 1))  # Free-Tier-Limit: warten und erneut
                 continue
@@ -625,16 +628,23 @@ class MultiExtractor:
 
 
 def build_extractor(gemini: bool = True):
-    """Gemini zuerst (kann PDFs direkt lesen), danach Groq, falls ein Schlüssel da ist.
+    """Kostenlose KIs: Gemini zuerst (kann PDFs und Fotos lesen), danach Groq.
+
+    Nimmt für Gemini NUR den Gratis-Schlüssel GEMINI_FREE_API_KEY (Google-Projekt ohne
+    Abrechnung). Der bezahlte GEMINI_API_KEY bleibt den Läufen mit Kostendeckel
+    vorbehalten, die GeminiExtractor() selbst anlegen (Wunsch Michael, 25.12.2026:
+    Guthaben nur auf ausdrückliche Freigabe).
 
     gemini=False: nur Groq (z. B. fürs Nachtragen der Öffnungszeiten, damit das
     knappe Gemini-Gratiskontingent für Speisekarten bleibt).
     """
     extractors = []
-    if gemini and os.environ.get("GEMINI_API_KEY"):
-        extractors.append(GeminiExtractor())
+    if gemini and os.environ.get("GEMINI_FREE_API_KEY"):
+        # Das Gratis-Tageslimit gilt je Modell: ist das erste leer, kommt das zweite
+        extractors += [GeminiExtractor(api_key=os.environ["GEMINI_FREE_API_KEY"], model=m)
+                       for m in FREE_GEMINI_MODELS]
     if os.environ.get("GROQ_API_KEY"):
         extractors.append(GroqExtractor())
     if not extractors:
-        raise SystemExit("Weder GEMINI_API_KEY noch GROQ_API_KEY gesetzt")
+        raise SystemExit("Weder GEMINI_FREE_API_KEY noch GROQ_API_KEY gesetzt")
     return MultiExtractor(extractors)
