@@ -242,5 +242,14 @@
     "phone": "+49 8142 6552221",
     "website": "https://wirtshaus-groebenzell.jimdofree.com/",
     "hinweis": "In OSM steht eine alte Jimdo-Adresse. Speisekarte nur als Fotos. Michael 22.12.2026"
+  },
+  {
+    "id": "osm-node-366500724",
+    "name": "Waldheim des evang. Handwerkervereins in Gräfelfing",
+    "lat": 48.12018,
+    "lng": 11.41361,
+    "address": "Geigerstraße 33, 82166 Gräfelfing",
+    "website": "https://www.waldheim-graefelfing.de/",
+    "hinweis": "In OSM steht die Vereinsseite ehv-muenchen.de ohne Speisekarte. Michael 25.12.2026"
   }
 ]
