@@ -76,3 +76,18 @@ def test_multi_falls_back():
     assert m.extract(SRC) == ["ok"] and m.extract(SRC) == ["ok"]
     with pytest.raises(QuotaExhausted):
         MultiExtractor([Empty()]).extract(SRC)
+
+
+def test_pdf_mit_getrenntem_preisblock_wird_nicht_geraten(monkeypatch):
+    # Fall THE CLUB Gräfelfing: erst alle Namen, dann alle Preise
+    from guenstig_crawler import extract
+    text = "WIENER SCHNITZEL\nTHE CLUB BURGER\nCAESAR SALAD\n31,50\n19,50\n19,50\n kl.  9,50\ngr.15,50\n7,50\n"
+    monkeypatch.setattr(extract, "pdf_to_text", lambda data, *a, **k: text)
+    s = Seq([])  # keine Anfrage erlaubt
+    assert GroqExtractor(api_key="k", models=["m"], session=s).extract(MenuSource("u", "pdf", data=b"x")) == []
+
+
+def test_preise_mit_mehreren_groessen_sind_kein_preisblock():
+    from guenstig_crawler.extract import prices_detached
+    assert not prices_detached("Pizza Margherita\n8,50\n10,50\n14,00\nPizza Salami\n9,50\n11,50\n15,00\n")
+    assert not prices_detached("CAESAR SALAD      15,50\nBURGER     19,50\n" * 5)

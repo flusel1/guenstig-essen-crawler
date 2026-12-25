@@ -518,6 +518,26 @@ def pdf_to_text(data: bytes, timeout: float = PDF_TEXT_TIMEOUT_S) -> str:
     return r.stdout.decode("utf-8", "replace")
 
 
+_NUR_PREIS = re.compile(r"^(?:(?:kl|gr)\.|je)?\s*\+?\d{1,3}[.,]\d{2}\s*€?$", re.I)
+PREISBLOCK_AB = 6  # so viele reine Preiszeilen hintereinander sind kein Gericht mit Größen mehr
+
+
+def prices_detached(text: str) -> bool:
+    """Stehen die Preise als eigener Block ohne Gerichtnamen da? Manche PDFs liefern
+    als Text erst alle Namen und dann alle Preise. Welcher Preis zu welchem Gericht
+    gehört, ist dann nur im Bild zu sehen, und eine KI ohne PDF-Ansicht rät
+    (Fall THE CLUB Gräfelfing: Wiener Schnitzel 9,50 € statt 31,50 €, 25.12.2026)."""
+    run = 0
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        run = run + 1 if _NUR_PREIS.match(line) else 0
+        if run >= PREISBLOCK_AB:
+            return True
+    return False
+
+
 class GroqExtractor:
     name = "Groq"
 
@@ -554,6 +574,9 @@ class GroqExtractor:
         text = self._text(source)
         if not text.strip():
             raise ValueError("kein lesbarer Text (z. B. eingescannte PDF oder Fotos)")
+        if source.kind == "pdf" and prices_detached(source_text(source)):
+            print("    Groq: Preise in der PDF ohne Gerichtnamen, nicht ausgewertet", file=sys.stderr)
+            return [], {}  # lieber keine Gerichte als falsche Preise
         prompt = PROMPT.format(today=self.today.isoformat(),
                                weekday=WEEKDAYS[self.today.weekday()])
         prompt += ('\nAntworte NUR mit JSON in der Form {"dishes": [ {"name": ..., "price": ..., '
