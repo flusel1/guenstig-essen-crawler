@@ -194,11 +194,13 @@ class SupabaseStore:
             "select": "id,name,lat,lng,address,phone,website,hours,web_hours,fingerprint,checked_at" + extra,
             "website": "neq.", "order": "id"})
         info: dict[str, dict] = {}
-        for d in self._all("dishes", {"select": "restaurant_id,name,price,days,time_from,valid_from,valid_to,special,checked",
+        for d in self._all("dishes", {"select": "restaurant_id,name,price,days,time_from,valid_from,valid_to,special,checked,source",
                                       "order": "id"}):
             i = info.setdefault(d["restaurant_id"], {"dishes": 0, "offers": 0, "valid_to": None,
                                                      "regular_prices": []})
             i["dishes"] += 1
+            if d.get("name") and d.get("source"):  # für gerichte.menu_switched
+                i.setdefault("names", {}).setdefault(d["source"], []).append(d["name"])
             key = (" ".join(str(d.get("name") or "").lower().split()), float(d.get("price") or 0),
                    str(d.get("days") or ""), d.get("time_from") or "", d.get("valid_from") or "")
             seen = i.setdefault("_seen", set())

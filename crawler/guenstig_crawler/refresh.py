@@ -3,7 +3,8 @@
 Webseiten abzurufen kostet nichts, nur die KI ist knapp. Deshalb:
 1. Viele Webseiten gleichzeitig abrufen (mehrere "Abrufer", jeder höflich
    mit Pause und robots.txt).
-2. Mit dem letzten Stand vergleichen (Fingerabdruck der Preiszeilen).
+2. Mit dem letzten Stand vergleichen (Fingerabdruck der Preiszeilen, dazu
+   ob die gespeicherten Gerichte noch auf der Seite stehen).
    Unverändert: nur "geprüft am" aktualisieren, keine KI.
 3. Nur geänderte Seiten an die KI schicken, Gerichte der übrigen Seiten bleiben.
 4. Wichtiges zuerst: abgelaufene Wochen-/Mittagskarten, dann Lokale mit
@@ -19,6 +20,7 @@ from datetime import date, datetime, timezone
 
 from .extract import ALL_DISHES_SINCE, MAX_PRICE, MIN_PRICE, OLD_LIMIT, QuotaExhausted, is_scanned_pdf, keep_cheapest
 from .fetch import PoliteFetcher, collect_menu_sources, has_prices, site_key
+from .gerichte import kept_print, menu_switched, print_with_mark
 from .osm import CHAINS, EXTRA_WEBSITES
 from .website_hours import read_hours
 from .zeiten_text import NEW_TEXT, text_print
@@ -220,6 +222,7 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
           f"{stats['unchanged']} unverändert und {stats['updated']} neu ausgewertet "
           f"({stats['ai_calls']} KI-Aufrufe); {stats['skipped']} geändert, aber KI-Kontingent leer; "
           f"{stats['offline']} Webseiten nicht erreichbar; "
+          f"{stats.get('gewechselt', 0)} mit gleichen Preisen, aber anderen Gerichten; "
           f"{stats.get('zeiten', 0)} mit neuen Öffnungszeiten von der Webseite"
           + (f"; {stats.get('ohne_scan', 0)} ohne eingescannte Karte" if only_scans else "")
           + (f"; {stats.get('ohne_fotos', 0)} ohne Foto-Karte" if only_photos else ""), file=sys.stderr)
@@ -316,11 +319,20 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
             force_scans: bool = False, only_photos: bool = False) -> None:
     first = group[0]
     old_prints = first.get("fingerprint") or {}
-    prints = {s.url: s.price_fingerprint for s in sources}
+    prints = {s.url: kept_print(s, old_prints.get(s.url)) for s in sources}
     if needs_rerun(first, max_per_restaurant):
         changed = list(sources)  # alte Auswahl mit Gerichten unter 6 €: alles neu auswerten
     else:
         changed = [s for s in sources if not s.same_as(old_prints.get(s.url))]
+        if not (only_photos or force_scans):
+            # Gleiche Preise, aber andere Gerichte (Mittagsmenü zum Festpreis)
+            names = first.get("names") or {}
+            switched = [s for s in sources if s not in changed
+                        and menu_switched(s, names.get(s.url) or [], old_prints.get(s.url))]
+            if switched:
+                stats["gewechselt"] = stats.get("gewechselt", 0) + 1
+                print(f"  {first['name']}: gleiche Preise, aber andere Gerichte", file=sys.stderr)
+                changed += switched
     if only_photos:
         # Nur neue Foto-Karten bezahlt lesen. Übrige Seiten behalten ihren alten
         # Fingerabdruck, damit der tägliche Lauf Änderungen dort weiter erkennt.
@@ -393,6 +405,9 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
         stats["skipped"] += len(group)
         return
     print(f"  {first['name']}: geändert, {len(dishes)} Gerichte (vorher {len(old)})", file=sys.stderr)
+    for s in changed:
+        if s.url in prints:
+            prints[s.url] = print_with_mark(s, [d["name"] for d in dishes if d.get("source") == s.url])
     for r in group:
         _save(store, r, prints, [dict(d) for d in dishes], stats)
         stats["updated"] += 1

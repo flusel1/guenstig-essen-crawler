@@ -26,6 +26,7 @@ from pathlib import Path
 from .doppelt import without_duplicates
 from .extract import QuotaExhausted, build_extractor, keep_cheapest, source_text
 from .fetch import PoliteFetcher, _with_browser_if_needed, collect_menu_sources, has_prices, price_lines, site_key
+from .gerichte import kept_print, menu_switched, print_with_mark
 from .opening_hours import parse_opening_hours
 from .osm import CHAINS, EXTRA_WEBSITES, chain_key, fetch_chain_branches, fetch_restaurants
 from .supabase_store import SupabaseStore
@@ -45,7 +46,8 @@ def by_distance(lat: float, lng: float):
 
 
 def crawl_restaurant(r: dict, fetcher: PoliteFetcher, extractor,
-                     old_prints: dict, want_hours: bool = True) -> tuple[dict, list[dict] | None, int]:
+                     old_prints: dict, want_hours: bool = True,
+                     names: dict[str, list[str]] | None = None) -> tuple[dict, list[dict] | None, int]:
     """Speisekarten eines Lokals holen und auswerten.
 
     Gibt (Fingerabdrücke, Gerichte, KI-Aufrufe) zurück. Gerichte = None heißt:
@@ -56,12 +58,16 @@ def crawl_restaurant(r: dict, fetcher: PoliteFetcher, extractor,
     Fehlen in OpenStreetMap die Öffnungszeiten, werden sie von der Webseite
     gelesen (schema.org ohne KI, sonst im selben KI-Aufruf wie die Gerichte)
     und als r["web_hours"] hinterlegt.
+    names: gespeicherte Gerichtnamen je Seite. Stehen sie nicht mehr dort, gilt
+    die Karte trotz gleicher Preise als geändert.
     """
     sources = collect_menu_sources(r["website"], fetcher)
     prints = {s.url: s.price_fingerprint for s in sources}
-    if sources and set(prints) == set(old_prints) and all(s.same_as(old_prints[s.url]) for s in sources):
+    if sources and set(prints) == set(old_prints) and all(
+            s.same_as(old_prints[s.url])
+            and not menu_switched(s, (names or {}).get(s.url) or [], old_prints[s.url]) for s in sources):
         print("    unverändert, KI wird nicht gefragt", file=sys.stderr)
-        return prints, None, 0
+        return {s.url: kept_print(s, old_prints[s.url]) for s in sources}, None, 0
     snippet = ""
     if want_hours and not r.get("hours") and sources and sources[0].html:
         found_hours = hours_from_jsonld(sources[0].html)
@@ -94,6 +100,7 @@ def crawl_restaurant(r: dict, fetcher: PoliteFetcher, extractor,
         for d in found:
             d["source"] = s.url
         dishes.extend(found)
+        prints[s.url] = print_with_mark(s, [d["name"] for d in found])
     print(f"    {len(dishes)} Gerichte", file=sys.stderr)
     return prints, dishes, calls
 
@@ -173,9 +180,12 @@ def run_chains(store: SupabaseStore, fetcher: PoliteFetcher, extractor,
                 store.save_restaurant(r, {}, [])
         old_prints = [(known.get(i) or {}).get("fingerprint") or {} for i in branches]
         old = old_prints[0] if all(p == old_prints[0] for p in old_prints) else {}
+        names: dict[str, list[str]] = {}
+        for d in store.dishes_of(next(iter(branches))) if old else []:
+            names.setdefault(d.get("source") or "", []).append(d["name"])
         try:
             prints, dishes, _ = crawl_restaurant({"website": chain["menu_url"]}, fetcher,
-                                                 extractor, old, want_hours=False)
+                                                 extractor, old, want_hours=False, names=names)
         except (QuotaExhausted, ExtractionFailed) as e:
             print(f"  Karte von {chain['name']} nicht ausgewertet: {e}", file=sys.stderr)
             continue

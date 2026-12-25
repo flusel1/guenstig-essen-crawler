@@ -38,6 +38,7 @@ IMAGES_PER_REQUEST = 4
 MIN_IMAGE_BYTES = 40_000  # kleiner: Logo, Symbol, Vorschaubild
 MAX_IMAGES_BYTES = 13_000_000  # Gemini nimmt höchstens 20 MB je Anfrage (Base64 braucht ein Drittel mehr)
 IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp")
+MARK = "|weg:"  # trennt im Fingerabdruck die Merker von gerichte.py ab
 VERBOSE = False  # test_url: gefundene Links zeigen
 DELAY_SECONDS = 1.5
 
@@ -140,9 +141,11 @@ class MenuSource:
         return "p:" + hashlib.sha256("\n".join(price_lines(self.text)).encode()).hexdigest()
 
     def same_as(self, old: str | None) -> bool:
-        """Unverändert gegenüber dem gespeicherten Fingerabdruck (alt oder neu)?"""
+        """Unverändert gegenüber dem gespeicherten Fingerabdruck (alt oder neu)?
+        Angehängte Merker zu fehlenden Gerichten (gerichte.py) zählen nicht mit."""
         if not old:
             return False
+        old = old.split(MARK, 1)[0]
         return old == (self.price_fingerprint if old.startswith("p:") else self.fingerprint)
 
 

@@ -54,6 +54,9 @@ class FakeStore:
     def known_restaurants(self, ids):
         return {i: self.known[i] for i in ids if i in self.known}
 
+    def dishes_of(self, rid):
+        return self.known[rid].get("dishes", [])
+
     def save_restaurant(self, r, prints, dishes):
         self.saved.append((r["id"], prints, dishes))
 
@@ -104,6 +107,19 @@ def test_run_chains_skips_ai_when_menu_unchanged(monkeypatch):
     # neue Filiale dazugekommen: Karte wird ausgewertet und allen zugeordnet
     st2 = FakeStore({"osm-node-1": {"fingerprint": fp}})
     assert main_mod.run_chains(st2, None, ex) == 2 and ex.calls == 1
+
+
+def test_run_chains_notices_new_dishes_at_equal_prices(monkeypatch):
+    monkeypatch.setattr(main_mod, "fetch_chain_branches", branches)
+    monkeypatch.setattr(main_mod, "collect_menu_sources", lambda url, f: [WOCHENKARTE])
+    entry = {"fingerprint": {WOCHENKARTE.url: WOCHENKARTE.price_fingerprint},
+             "dishes": [{"name": "Krautwickerl", "source": WOCHENKARTE.url}]}
+    st, ex = FakeStore({"osm-node-1": entry, "osm-node-2": entry}), FakeExtractor()
+    assert main_mod.run_chains(st, None, ex) == 2 and ex.calls == 1
+    # Seelachs steht nicht wörtlich auf der Karte: gemerkt, am nächsten Tag keine KI
+    after = {i: {"fingerprint": p, "dishes": [{**d, "source": WOCHENKARTE.url} for d in dishes]}
+             for i, p, dishes in st.saved}
+    assert main_mod.run_chains(FakeStore(after), None, ex) == 0 and ex.calls == 1
 
 
 def test_dedupe_branches_keeps_one_per_location():
