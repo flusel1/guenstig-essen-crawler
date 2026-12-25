@@ -523,7 +523,9 @@ class GroqExtractor:
 
     def __init__(self, api_key: str | None = None, models: list[str] | None = None,
                  session: requests.Session | None = None, today: date | None = None,
-                 sleep=time.sleep):
+                 sleep=time.sleep, only_full: bool = False):
+        # only_full: Karten, die nicht ganz in eine Anfrage passen, ablehnen statt gekürzt lesen
+        self.only_full = only_full
         self.api_key = api_key or os.environ["GROQ_API_KEY"]
         env_models = os.environ.get("GROQ_MODELS", "")
         self.models = list(models or (env_models.split(",") if env_models else GROQ_MODELS))
@@ -533,7 +535,10 @@ class GroqExtractor:
 
     def _text(self, source: MenuSource) -> str:
         text = pdf_to_text(source.data) if source.kind == "pdf" else source.text
-        return mark_portion_sections(trim_to_prices(text))[:GROQ_MAX_CHARS]
+        text = mark_portion_sections(trim_to_prices(text))
+        if self.only_full and len(text) > GROQ_MAX_CHARS:
+            raise ValueError(f"Karte zu lang für Groq ({len(text)} Zeichen), wartet auf Gemini")
+        return text[:GROQ_MAX_CHARS]
 
     def extract(self, source: MenuSource) -> list[dict]:
         return self.extract_with_hours(source)[0]
@@ -607,6 +612,14 @@ class MultiExtractor:
 
     def __init__(self, extractors: list):
         self.extractors = extractors
+        # Groq ist nur Ersatz: Hat es deutlich weniger gefunden als gespeichert ist,
+        # behält das Auffrischen die alten Gerichte, bis Gemini wieder frei ist.
+        self.backup = any(isinstance(e, GeminiExtractor) for e in extractors)
+
+    @property
+    def on_backup(self) -> bool:
+        """Liest gerade Groq, obwohl Gemini eingerichtet ist (Tageslimit leer)?"""
+        return self.backup and bool(self.extractors) and isinstance(self.extractors[0], GroqExtractor)
 
     def extract(self, source: MenuSource) -> list[dict]:
         return self._first("extract", source)
@@ -644,7 +657,9 @@ def build_extractor(gemini: bool = True):
         extractors += [GeminiExtractor(api_key=os.environ["GEMINI_FREE_API_KEY"], model=m)
                        for m in FREE_GEMINI_MODELS]
     if os.environ.get("GROQ_API_KEY"):
-        extractors.append(GroqExtractor())
+        # Mit Gemini im Rücken liest Groq nur Karten, die ganz hineinpassen. Als einzige
+        # KI kürzte es lange Karten: seit 23.12.2026 fehlten so rund 2.000 Gerichte.
+        extractors.append(GroqExtractor(only_full=bool(extractors)))
     if not extractors:
         raise SystemExit("Weder GEMINI_FREE_API_KEY noch GROQ_API_KEY gesetzt")
     return MultiExtractor(extractors)

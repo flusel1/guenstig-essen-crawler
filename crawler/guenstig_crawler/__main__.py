@@ -814,6 +814,11 @@ def main(argv: list[str] | None = None) -> int:
         from .eiscafe import clean_up
         clean_up(SupabaseStore(), delete=args.pruef_ort.strip().lower().endswith("entfernen"))
         return 0
+    if args.pruef_ort.strip().lower() in ("gekuerzt", "gekuerzt,zuruecksetzen"):
+        from .refresh import reset_shortened
+        entries = json.loads((Path(__file__).parent / "gekuerzte_karten.json").read_text(encoding="utf-8"))
+        reset_shortened(SupabaseStore(), entries, reset=args.pruef_ort.strip().lower().endswith("zuruecksetzen"))
+        return 0
     if args.pruef_ort.strip().lower().startswith("fotos"):  # Foto-Karten zählen, z. B. "fotos,1500"
         from .refresh import count_photo_menus
         size = args.pruef_ort.partition(",")[2].strip()

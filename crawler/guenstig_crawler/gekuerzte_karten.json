@@ -1,0 +1,617 @@
+[
+ {
+  "name": "3 Schwestern",
+  "gerichte": 0,
+  "vorher": 5
+ },
+ {
+  "name": "963",
+  "gerichte": 6,
+  "vorher": 12
+ },
+ {
+  "name": "ALEX",
+  "gerichte": 7,
+  "vorher": 8
+ },
+ {
+  "name": "Acapulco",
+  "gerichte": 13,
+  "vorher": 27
+ },
+ {
+  "name": "Adana Grill",
+  "gerichte": 18,
+  "vorher": 37
+ },
+ {
+  "name": "Alpenkantine",
+  "gerichte": 0,
+  "vorher": 19
+ },
+ {
+  "name": "Artemis",
+  "gerichte": 12,
+  "vorher": 20
+ },
+ {
+  "name": "Asia Bao",
+  "gerichte": 22,
+  "vorher": 23
+ },
+ {
+  "name": "Asia Man",
+  "gerichte": 1,
+  "vorher": 108
+ },
+ {
+  "name": "Asiahub Barmbek",
+  "gerichte": 24,
+  "vorher": 113
+ },
+ {
+  "name": "Augustiner-Keller",
+  "gerichte": 0,
+  "vorher": 7
+ },
+ {
+  "name": "Babushka‘s",
+  "gerichte": 0,
+  "vorher": 18
+ },
+ {
+  "name": "Bambusstäbchen Restaurant",
+  "gerichte": 41,
+  "vorher": 50
+ },
+ {
+  "name": "Baobao",
+  "gerichte": 0,
+  "vorher": 37
+ },
+ {
+  "name": "Bar Alpina im Schuster",
+  "gerichte": 0,
+  "vorher": 4
+ },
+ {
+  "name": "Bella Italia Pizzeria",
+  "gerichte": 54,
+  "vorher": 79
+ },
+ {
+  "name": "Belushi's Berlin",
+  "gerichte": 4,
+  "vorher": 5
+ },
+ {
+  "name": "Bullerei",
+  "gerichte": 4,
+  "vorher": 10
+ },
+ {
+  "name": "Burger's Dreamland",
+  "gerichte": 0,
+  "vorher": 34
+ },
+ {
+  "name": "Café Schaubühne",
+  "gerichte": 11,
+  "vorher": 12
+ },
+ {
+  "name": "Casalot",
+  "gerichte": 9,
+  "vorher": 10
+ },
+ {
+  "name": "Charmant",
+  "gerichte": 9,
+  "vorher": 14
+ },
+ {
+  "name": "Croque Master",
+  "gerichte": 36,
+  "vorher": 44
+ },
+ {
+  "name": "Der Holländer - Farmsen",
+  "gerichte": 0,
+  "vorher": 36
+ },
+ {
+  "name": "Der Metzger Nagalingam",
+  "gerichte": 14,
+  "vorher": 18
+ },
+ {
+  "name": "Dillinger Chicago Bar'n Grill",
+  "gerichte": 11,
+  "vorher": 12
+ },
+ {
+  "name": "Ehrlich",
+  "gerichte": 4,
+  "vorher": 10
+ },
+ {
+  "name": "Ein Stück vom Glück",
+  "gerichte": 3,
+  "vorher": 5
+ },
+ {
+  "name": "Fam. Tran",
+  "gerichte": 39,
+  "vorher": 76
+ },
+ {
+  "name": "Garchinger Augustiner",
+  "gerichte": 0,
+  "vorher": 4
+ },
+ {
+  "name": "Gasthof Alte Veste",
+  "gerichte": 1,
+  "vorher": 6
+ },
+ {
+  "name": "Gasthof Neuwirt",
+  "gerichte": 0,
+  "vorher": 3
+ },
+ {
+  "name": "Gaststätte Kulosa",
+  "gerichte": 7,
+  "vorher": 15
+ },
+ {
+  "name": "Gaßner",
+  "gerichte": 9,
+  "vorher": 13
+ },
+ {
+  "name": "Goa Tandoori",
+  "gerichte": 15,
+  "vorher": 25
+ },
+ {
+  "name": "Golden Dragon",
+  "gerichte": 78,
+  "vorher": 95
+ },
+ {
+  "name": "GrillMill",
+  "gerichte": 14,
+  "vorher": 40
+ },
+ {
+  "name": "Großwirt",
+  "gerichte": 12,
+  "vorher": 19
+ },
+ {
+  "name": "Gufo Restaurant",
+  "gerichte": 0,
+  "vorher": 1
+ },
+ {
+  "name": "Haus Demmer",
+  "gerichte": 0,
+  "vorher": 13
+ },
+ {
+  "name": "IKEA Bistro",
+  "gerichte": 0,
+  "vorher": 1
+ },
+ {
+  "name": "IKEA Restaurant",
+  "gerichte": 0,
+  "vorher": 1
+ },
+ {
+  "name": "IMIZU",
+  "gerichte": 6,
+  "vorher": 18
+ },
+ {
+  "name": "Illeta Mallorpuí",
+  "gerichte": 6,
+  "vorher": 7
+ },
+ {
+  "name": "Indian Pepper Restaurant",
+  "gerichte": 6,
+  "vorher": 8
+ },
+ {
+  "name": "JIN GUI",
+  "gerichte": 0,
+  "vorher": 11
+ },
+ {
+  "name": "Jacci",
+  "gerichte": 3,
+  "vorher": 13
+ },
+ {
+  "name": "Kantine Hamburg",
+  "gerichte": 0,
+  "vorher": 11
+ },
+ {
+  "name": "Kantine der KVH",
+  "gerichte": 2,
+  "vorher": 4
+ },
+ {
+  "name": "Knusperkeks",
+  "gerichte": 2,
+  "vorher": 4
+ },
+ {
+  "name": "Kombrink",
+  "gerichte": 0,
+  "vorher": 7
+ },
+ {
+  "name": "Koneko Sushi",
+  "gerichte": 0,
+  "vorher": 9
+ },
+ {
+  "name": "Kurpfalz-Weinstuben",
+  "gerichte": 4,
+  "vorher": 7
+ },
+ {
+  "name": "Kyo Asian Fusion & Sushi Bar",
+  "gerichte": 14,
+  "vorher": 15
+ },
+ {
+  "name": "LION Burger & Steak",
+  "gerichte": 8,
+  "vorher": 9
+ },
+ {
+  "name": "La Boca",
+  "gerichte": 10,
+  "vorher": 13
+ },
+ {
+  "name": "La Pulpería",
+  "gerichte": 1,
+  "vorher": 2
+ },
+ {
+  "name": "Lantana",
+  "gerichte": 3,
+  "vorher": 9
+ },
+ {
+  "name": "Lavanda",
+  "gerichte": 4,
+  "vorher": 21
+ },
+ {
+  "name": "Lindwurmstüberl",
+  "gerichte": 19,
+  "vorher": 25
+ },
+ {
+  "name": "Lohrberg-Schänke",
+  "gerichte": 3,
+  "vorher": 11
+ },
+ {
+  "name": "Ludwig Walk",
+  "gerichte": 4,
+  "vorher": 6
+ },
+ {
+  "name": "Mai Asia Imbiss",
+  "gerichte": 71,
+  "vorher": 105
+ },
+ {
+  "name": "Man Wah",
+  "gerichte": 18,
+  "vorher": 35
+ },
+ {
+  "name": "Marktplatz",
+  "gerichte": 1,
+  "vorher": 11
+ },
+ {
+  "name": "Metzgerei Kerber",
+  "gerichte": 4,
+  "vorher": 10
+ },
+ {
+  "name": "Metzgerei Niedermeier",
+  "gerichte": 0,
+  "vorher": 3
+ },
+ {
+  "name": "Milamore",
+  "gerichte": 12,
+  "vorher": 45
+ },
+ {
+  "name": "Mones Bistro",
+  "gerichte": 9,
+  "vorher": 17
+ },
+ {
+  "name": "Mr. Grig",
+  "gerichte": 14,
+  "vorher": 22
+ },
+ {
+  "name": "Neuwirt",
+  "gerichte": 3,
+  "vorher": 5
+ },
+ {
+  "name": "Palanta",
+  "gerichte": 2,
+  "vorher": 9
+ },
+ {
+  "name": "Park Restaurant",
+  "gerichte": 0,
+  "vorher": 3
+ },
+ {
+  "name": "Perlacher Hof",
+  "gerichte": 11,
+  "vorher": 12
+ },
+ {
+  "name": "Piacere Nuovo",
+  "gerichte": 19,
+  "vorher": 28
+ },
+ {
+  "name": "Pizza Bro‘s Steinofenpizza",
+  "gerichte": 0,
+  "vorher": 34
+ },
+ {
+  "name": "Pizza Coach",
+  "gerichte": 99,
+  "vorher": 132
+ },
+ {
+  "name": "Pizza Express",
+  "gerichte": 38,
+  "vorher": 299
+ },
+ {
+  "name": "Pizza Luna Blu",
+  "gerichte": 27,
+  "vorher": 68
+ },
+ {
+  "name": "Pizza Pronto",
+  "gerichte": 51,
+  "vorher": 95
+ },
+ {
+  "name": "Pizzahof",
+  "gerichte": 0,
+  "vorher": 68
+ },
+ {
+  "name": "Pizzamacher Trattoria",
+  "gerichte": 3,
+  "vorher": 8
+ },
+ {
+  "name": "Pizzeria Bella Italia",
+  "gerichte": 33,
+  "vorher": 97
+ },
+ {
+  "name": "Pizzeria L' Artista",
+  "gerichte": 47,
+  "vorher": 74
+ },
+ {
+  "name": "Promis Pmp (isoletta)",
+  "gerichte": 15,
+  "vorher": 17
+ },
+ {
+  "name": "Pronto Pizza",
+  "gerichte": 85,
+  "vorher": 109
+ },
+ {
+  "name": "Quê Choa",
+  "gerichte": 16,
+  "vorher": 24
+ },
+ {
+  "name": "Rafael Café & Brunch",
+  "gerichte": 8,
+  "vorher": 13
+ },
+ {
+  "name": "Razzak",
+  "gerichte": 23,
+  "vorher": 25
+ },
+ {
+  "name": "Reich",
+  "gerichte": 8,
+  "vorher": 13
+ },
+ {
+  "name": "Restaurant Halbzeit",
+  "gerichte": 15,
+  "vorher": 24
+ },
+ {
+  "name": "Restaurant Leonardo Offenbach",
+  "gerichte": 0,
+  "vorher": 3
+ },
+ {
+  "name": "Restaurant Platzhirsch",
+  "gerichte": 8,
+  "vorher": 10
+ },
+ {
+  "name": "Ristorante La Duchessa",
+  "gerichte": 30,
+  "vorher": 35
+ },
+ {
+  "name": "Rivado",
+  "gerichte": 2,
+  "vorher": 65
+ },
+ {
+  "name": "Ruyo Delivery",
+  "gerichte": 5,
+  "vorher": 19
+ },
+ {
+  "name": "SaRonn",
+  "gerichte": 2,
+  "vorher": 9
+ },
+ {
+  "name": "Sagrantino",
+  "gerichte": 4,
+  "vorher": 6
+ },
+ {
+  "name": "Salami Social Club",
+  "gerichte": 4,
+  "vorher": 8
+ },
+ {
+  "name": "Sams Thai Halal",
+  "gerichte": 14,
+  "vorher": 17
+ },
+ {
+  "name": "Schmankerlwirt",
+  "gerichte": 9,
+  "vorher": 20
+ },
+ {
+  "name": "Schoberwirt",
+  "gerichte": 0,
+  "vorher": 5
+ },
+ {
+  "name": "Schöne & Das Biest",
+  "gerichte": 0,
+  "vorher": 9
+ },
+ {
+  "name": "Sendlinger Augustiner",
+  "gerichte": 18,
+  "vorher": 32
+ },
+ {
+  "name": "Shaan",
+  "gerichte": 5,
+  "vorher": 41
+ },
+ {
+  "name": "Spandau Sushi Berlin",
+  "gerichte": 30,
+  "vorher": 108
+ },
+ {
+  "name": "Sushi Eschborn",
+  "gerichte": 20,
+  "vorher": 44
+ },
+ {
+  "name": "Sushi For Love",
+  "gerichte": 0,
+  "vorher": 34
+ },
+ {
+  "name": "Sushi Supply",
+  "gerichte": 14,
+  "vorher": 21
+ },
+ {
+  "name": "Talento",
+  "gerichte": 37,
+  "vorher": 94
+ },
+ {
+  "name": "Tamang Tempel",
+  "gerichte": 50,
+  "vorher": 112
+ },
+ {
+  "name": "Taquería 341",
+  "gerichte": 0,
+  "vorher": 14
+ },
+ {
+  "name": "Trattoria Perino",
+  "gerichte": 0,
+  "vorher": 1
+ },
+ {
+  "name": "Viet Nam & Sushi Bar",
+  "gerichte": 18,
+  "vorher": 29
+ },
+ {
+  "name": "Vits",
+  "gerichte": 2,
+  "vorher": 9
+ },
+ {
+  "name": "Yee Doy",
+  "gerichte": 0,
+  "vorher": 5
+ },
+ {
+  "name": "Zamdorfer Wirtshaus",
+  "gerichte": 2,
+  "vorher": 3
+ },
+ {
+  "name": "Ziegelhaus",
+  "gerichte": 12,
+  "vorher": 35
+ },
+ {
+  "name": "Zum Feinschmecker",
+  "gerichte": 20,
+  "vorher": 28
+ },
+ {
+  "name": "Zunftwirtschaft",
+  "gerichte": 5,
+  "vorher": 7
+ },
+ {
+  "name": "iCroque",
+  "gerichte": 15,
+  "vorher": 47
+ },
+ {
+  "name": "mama",
+  "gerichte": 0,
+  "vorher": 10
+ },
+ {
+  "name": "mama trattoria",
+  "gerichte": 0,
+  "vorher": 10
+ }
+]

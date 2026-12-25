@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from guenstig_crawler import extract
+from guenstig_crawler import extract, refresh
 
 WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "crawler.yml"
 
@@ -52,3 +52,61 @@ def test_workflow_gibt_bezahlten_schluessel_nur_schritten_mit_kostendeckel():
 def test_geaenderte_karten_kommen_vor_den_oeffnungszeiten():
     text = WORKFLOW.read_text(encoding="utf-8")
     assert text.index("- name: Speisekarten auffrischen") < text.index("- name: Öffnungszeiten nachtragen")
+
+
+def test_groq_lehnt_zu_lange_karten_ab_wenn_gemini_eingerichtet_ist(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "groq")
+    lang = extract.MenuSource("u", "html", text="\n".join(f"Gericht {i} 9,90 €" for i in range(1500)))
+    monkeypatch.delenv("GEMINI_FREE_API_KEY", raising=False)
+    allein = extract.build_extractor()
+    assert not allein.on_backup and allein.extractors[0]._text(lang)
+    monkeypatch.setenv("GEMINI_FREE_API_KEY", "gratis")
+    beide = extract.build_extractor()
+    assert not beide.on_backup
+    beide.extractors = beide.extractors[-1:]  # Gemini-Tageslimit leer
+    assert beide.on_backup
+    with pytest.raises(ValueError, match="wartet auf Gemini"):
+        beide.extractors[0].extract(lang)
+
+
+@pytest.mark.parametrize("ersatz, gespeichert", [(True, 0), (False, 1)])
+def test_ersatz_ki_verdraengt_keine_vollen_karten(ersatz, gespeichert):
+    class Ki:
+        on_backup = ersatz
+
+        def extract(self, s):
+            return [{"name": "Suppe", "price": 7.0, "category": "Hauptgericht"}]
+
+    class Store:
+        saved = 0
+
+        def dishes_of(self, i):
+            return [{"name": f"G{n}", "price": 9.0, "category": "Hauptgericht", "source": "u"} for n in range(10)]
+
+        def save_restaurant(self, *a):
+            self.saved += 1
+
+    store = Store()
+    stats = {"checked": 0, "unchanged": 0, "updated": 0, "ai_calls": 0, "skipped": 0}
+    refresh._handle([{"id": "1", "name": "Lokal", "dishes": 10, "fingerprint": {"u": "alt"}}],
+                    [extract.MenuSource("u", "html", text="Suppe 7,00 €\nEis 3,00 €\nTee 2,00 €")], store, Ki(), stats, [5], 0)
+    assert store.saved == gespeichert and stats["skipped"] == 1 - gespeichert
+
+
+@pytest.mark.parametrize("reset", [False, True])
+def test_gekuerzte_karten_vormerken(reset):
+    class Store:
+        ids = None
+
+        def restaurants_for_refresh(self):
+            return [{"id": "a", "name": "Wirt", "dishes": 3, "website": "https://wirt.de"},
+                    {"id": "b", "name": "Wirt Filiale", "dishes": 3, "website": "https://wirt.de"},
+                    {"id": "c", "name": "Wirt", "dishes": 40, "website": "https://anderer-wirt.de"}]
+
+        def forget_fingerprints(self, ids):
+            self.ids = ids
+
+    store = Store()
+    hits = refresh.reset_shortened(store, [{"name": "Wirt", "gerichte": 3}], reset=reset)
+    assert [r["id"] for r in hits] == ["a", "b"]  # "c" ist inzwischen wieder vollständig
+    assert store.ids == (["a", "b"] if reset else None)

@@ -382,6 +382,11 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
               file=sys.stderr)
         stats["skipped"] += len(group)
         return
+    if getattr(extractor, "on_backup", False) and len(dishes) < len(old) / 2:
+        print(f"  {first['name']}: Groq fand {len(dishes)} statt {len(old)} Gerichte, behalte die alten",
+              file=sys.stderr)
+        stats["skipped"] += len(group)
+        return
     if old and not dishes and not calls:
         # Preise verschwunden, ohne dass die KI gefragt wurde (z. B. Fehlerseite):
         # lieber nichts löschen und beim nächsten Lauf erneut prüfen
@@ -401,6 +406,23 @@ def _save(store, r, prints, dishes, stats) -> None:
         stats["checked"] += 1
     except Exception as e:  # noqa: BLE001
         print(f"    Speichern {r['name']} fehlgeschlagen: {e}", file=sys.stderr)
+
+
+def reset_shortened(store, entries: list[dict], reset: bool = False) -> list[dict]:
+    """Karten, die Groq vom 23. bis 25.12.2026 gekürzt gespeichert hat, zum
+    Neu-Einlesen vormerken (gekuerzte_karten.json, aus den Protokollen der Läufe).
+    Nur Lokale, deren Stand noch der gekürzte ist. Ohne reset nur zeigen."""
+    wanted = {(e["name"], e["gerichte"]) for e in entries}
+    rows = [r for r in store.restaurants_for_refresh() if not is_chain_site(r["website"])]
+    hits = [r for group in group_by_site(rows)
+            if any((r["name"], r.get("dishes") or 0) in wanted for r in group) for r in group]
+    print(f"{len(entries)} gekürzte Karten in der Liste, {len(hits)} Lokale noch auf diesem Stand", file=sys.stderr)
+    for r in hits:
+        print(f"  {r['name']}: {r.get('dishes') or 0} Gerichte | {r['website']}", file=sys.stderr)
+    if reset:
+        store.forget_fingerprints([r["id"] for r in hits])
+        print(f"{len(hits)} vorgemerkt: der nächste Lauf liest sie neu", file=sys.stderr)
+    return hits
 
 
 def reread_by_name(store, extractor, text: str, max_per_restaurant: int = 0,

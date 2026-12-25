@@ -24,7 +24,7 @@ on:
         description: "Nur diese Webseite testweise auswerten (nichts speichern)"
         default: ""
       pruef_ort:
-        description: "Ort prüfen (kostenlos): 'Breite,Länge', z. B. 48.179,11.406 – zeigt Lokale dort und ihren Stand; optional Umkreis in m als 3. Wert, z. B. 49.385,8.37,5000; 'kandidaten' = gefundene Webseiten Lokalen zuordnen; 'fotos,1500' = an 1500 zufälligen Lokalen ohne Gerichte zählen, wie viele ihre Karte nur als Fotos zeigen; 'eiscafes' = gespeicherte Eiscafés zeigen, 'eiscafes,entfernen' = sie löschen"
+        description: "Ort prüfen (kostenlos): 'Breite,Länge', z. B. 48.179,11.406 – zeigt Lokale dort und ihren Stand; optional Umkreis in m als 3. Wert, z. B. 49.385,8.37,5000; 'kandidaten' = gefundene Webseiten Lokalen zuordnen; 'fotos,1500' = an 1500 zufälligen Lokalen ohne Gerichte zählen, wie viele ihre Karte nur als Fotos zeigen; 'eiscafes' = gespeicherte Eiscafés zeigen, 'eiscafes,entfernen' = sie löschen; 'gekuerzt' = von Groq gekürzte Karten zeigen, 'gekuerzt,zuruecksetzen' = zum Neu-Einlesen vormerken"
         default: ""
       zeiten_12h:
         description: "Öffnungszeiten mit AM/PM-Lesefehler (kostenlos): 'pruefen' zeigt sie, 'zuruecksetzen' lässt sie neu einlesen; 'vergleichen' = OSM-Zeiten mit den Webseiten vergleichen (speichert nichts); BEZAHLT (höchstens 7 $): 'texte_probe' = 40 Lokale aus dem Text lesen, speichert nichts; 'texte_lesen' = alle, speichert; kostenlos: 'texte_pruefen' = unglaubwürdige Text-Zeiten zurück auf OSM"

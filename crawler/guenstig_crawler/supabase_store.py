@@ -403,6 +403,14 @@ class SupabaseStore:
         return self._all("restaurants", {"select": "id,name,web_hours",
                                          "web_hours": "not.is.null", "order": "id"})
 
+    def forget_fingerprints(self, ids: list[str]) -> None:
+        """Karten gelten als geändert und fällig: Das Auffrischen liest sie als Nächstes
+        komplett neu. Die gespeicherten Gerichte bleiben bis dahin stehen."""
+        for i in range(0, len(ids), 100):
+            self._check(self.session.patch(f"{self.url}/restaurants",
+                                           params={"id": "in.(" + ",".join(ids[i:i + 100]) + ")"},
+                                           json={"fingerprint": {}, "checked_at": None}, timeout=60))
+
     def clear_web_hours(self, ids: list[str]) -> None:
         """Webseiten-Zeiten löschen: der Nachtrag liest sie dann neu."""
         for i in range(0, len(ids), 100):
