@@ -23,6 +23,7 @@ import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from .doppelt import without_duplicates
 from .extract import QuotaExhausted, build_extractor, keep_cheapest, source_text
 from .fetch import PoliteFetcher, _with_browser_if_needed, collect_menu_sources, has_prices, price_lines, site_key
 from .opening_hours import parse_opening_hours
@@ -295,6 +296,9 @@ def run_supabase(args) -> int:
             continue
         restaurants = [r for r in found if r["website"] and not r.get("chain")]
         known = store.known_restaurants([r["id"] for r in restaurants])
+        new = without_duplicates([r for r in restaurants if r["id"] not in known],
+                                 store, area["lat"], area["lng"], args.area_radius)
+        restaurants = [r for r in restaurants if r["id"] in known] + new
         fresh_cutoff = datetime.now(timezone.utc).timestamp() - args.recheck_days * 86400
         todo = [r for r in restaurants
                 if r["id"] not in known
@@ -544,6 +548,7 @@ def run_bulk(args) -> int:
         with_site = [r for r in found if r["website"] and not r.get("chain")]
         known = store.known_restaurants([r["id"] for r in with_site])
         new = [r for r in with_site if r["id"] not in known]
+        new = without_duplicates(new, store, g["lat"], g["lng"], int(g["radius_km"] * 1000))
         new.sort(key=by_distance(g["lat"], g["lng"]))
         print(f"Region {g['name']}: {len(found)} Lokale, {len(with_site)} mit Webseite, "
               f"{len(new)} noch nicht erfasst", file=sys.stderr)

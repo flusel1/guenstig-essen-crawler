@@ -65,6 +65,10 @@ insert into regions (name, lat, lng, radius_km) values
   ('München', 48.1374, 11.5755, 17),  -- ganzes Stadtgebiet inkl. Aubing, Lochhausen, Freiham
   ('Köln',    50.9375,  6.9603, 10),
   ('Landkreis Fürstenfeldbruck', 48.2100, 11.2600, 15),
+  -- Dachau: ein Kreis um den ganzen Landkreis; Starnberg: zwei Kreise.
+  ('Landkreis Dachau', 48.3160, 11.3435, 17.9),
+  ('Landkreis Starnberg Nord', 48.0347, 11.2848, 13.6),
+  ('Landkreis Starnberg Süd',  47.8961, 11.3007, 8.9),
   ('Nürnberg', 49.4539, 11.0775, 12),
   ('Fürth',    49.4776, 10.9890,  8),
   ('Berlin',   52.5200, 13.4050, 22),
