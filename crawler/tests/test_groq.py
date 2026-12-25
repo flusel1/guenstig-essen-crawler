@@ -97,6 +97,8 @@ def test_ausverkaufte_shop_artikel_fallen_weg():
     # Fall Waldheim Gräfelfing: Onlineshop zum Vorbestellen
     from guenstig_crawler.extract import drop_sold_out
     text = ("Schnellansicht\nGulaschsuppe\n8,00 €\nIn den Warenkorb\nHinzugefügt!\nSchnellansicht\n"
-            "Roulade\n13,00 €\nAusverkauft\nAusverkauft\nHinzugefügt!\n")
-    dishes = [{"name": "Gulaschsuppe", "price": 8.0}, {"name": "Roulade", "price": 13.0}]
+            "Roulade\n13,00 €\nAusverkauft\nAusverkauft\nHinzugefügt!\n"
+            "Kürbissuppe (vegan)\n6,00 €\nAusverkauft\nAusverkauft\n")
+    dishes = [{"name": "Gulaschsuppe", "price": 8.0}, {"name": "Roulade", "price": 13.0},
+              {"name": "Kürbissuppe", "price": 6.0}]
     assert [d["name"] for d in drop_sold_out(dishes, text)] == ["Gulaschsuppe"]

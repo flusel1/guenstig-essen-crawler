@@ -340,9 +340,12 @@ def after_ai(raw: list[dict], source: MenuSource) -> list[dict]:
 def drop_sold_out(dishes: list[dict], text: str) -> list[dict]:
     """Ausverkaufte Artikel aus Onlineshops weglassen: Name, Preis und "Ausverkauft"
     stehen dort in Zeilen untereinander (Fall Waldheim Gräfelfing, 25.12.2026)."""
-    lines = [" ".join(line.lower().split()) for line in text.splitlines() if line.strip()]
-    sold_out = {lines[i - 2] for i, line in enumerate(lines) if i >= 2 and line == "ausverkauft"}
-    return [d for d in dishes if " ".join(d["name"].lower().split()) not in sold_out]
+    def plain(name: str) -> str:  # ohne Zusatz: die KI kürzt "Kürbissuppe (vegan)" zu "Kürbissuppe"
+        return " ".join(re.sub(r"\([^)]*\)", " ", name.lower()).split())
+
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    sold_out = {plain(lines[i - 2]) for i, line in enumerate(lines) if i >= 2 and line.lower() == "ausverkauft"}
+    return [d for d in dishes if plain(d["name"]) not in sold_out]
 
 
 MIN_TEXT_FOR_NAME_CHECK = 300  # kürzer (z. B. eingescannte PDF): nicht prüfen, die KI sah mehr
