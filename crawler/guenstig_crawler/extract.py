@@ -333,8 +333,16 @@ def drop_repeated(raw: list[dict]) -> list[dict]:
 def after_ai(raw: list[dict], source: MenuSource) -> list[dict]:
     """KI-Ergebnis prüfen und ohne KI ergänzen (Portionen, Gültigkeit, Erfundenes)."""
     text = source_text(source)
-    dishes = drop_invented(clean_dishes(raw), text)
+    dishes = drop_sold_out(drop_invented(clean_dishes(raw), text), text)
     return label_portions(add_week_range(dishes, text), text)
+
+
+def drop_sold_out(dishes: list[dict], text: str) -> list[dict]:
+    """Ausverkaufte Artikel aus Onlineshops weglassen: Name, Preis und "Ausverkauft"
+    stehen dort in Zeilen untereinander (Fall Waldheim Gräfelfing, 25.12.2026)."""
+    lines = [" ".join(line.lower().split()) for line in text.splitlines() if line.strip()]
+    sold_out = {lines[i - 2] for i, line in enumerate(lines) if i >= 2 and line == "ausverkauft"}
+    return [d for d in dishes if " ".join(d["name"].lower().split()) not in sold_out]
 
 
 MIN_TEXT_FOR_NAME_CHECK = 300  # kürzer (z. B. eingescannte PDF): nicht prüfen, die KI sah mehr

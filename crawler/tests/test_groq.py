@@ -91,3 +91,12 @@ def test_preise_mit_mehreren_groessen_sind_kein_preisblock():
     from guenstig_crawler.extract import prices_detached
     assert not prices_detached("Pizza Margherita\n8,50\n10,50\n14,00\nPizza Salami\n9,50\n11,50\n15,00\n")
     assert not prices_detached("CAESAR SALAD      15,50\nBURGER     19,50\n" * 5)
+
+
+def test_ausverkaufte_shop_artikel_fallen_weg():
+    # Fall Waldheim Gräfelfing: Onlineshop zum Vorbestellen
+    from guenstig_crawler.extract import drop_sold_out
+    text = ("Schnellansicht\nGulaschsuppe\n8,00 €\nIn den Warenkorb\nHinzugefügt!\nSchnellansicht\n"
+            "Roulade\n13,00 €\nAusverkauft\nAusverkauft\nHinzugefügt!\n")
+    dishes = [{"name": "Gulaschsuppe", "price": 8.0}, {"name": "Roulade", "price": 13.0}]
+    assert [d["name"] for d in drop_sold_out(dishes, text)] == ["Gulaschsuppe"]
