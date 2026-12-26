@@ -32,6 +32,12 @@ STOP = {"restaurant", "ristorante", "pizzeria", "gaststatte", "gasthaus", "gasth
         "bistro", "the", "zum", "zur", "der", "die", "das", "bar", "und", "imbiss", "grill",
         "trattoria", "taverne", "osteria", "lokal", "kuche", "haus", "pizza", "doner"}
 
+# Von Hand bestätigte Doppelte (weg -> bleibt), die sich an Adresse und Name nicht erkennen lassen.
+CONFIRMED = {
+    # Fuoco Gilching ist nur in der Pollinger Str. 13, nicht in der Dornierstr. 2A (Michael, 2026-12-26)
+    "osm-ovt-9bcc9bc9-d1bf-4a7e-9906-9a6d1e09be8f": "osm-node-2609959479",
+}
+
 
 def distance_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     p1, p2 = math.radians(lat1), math.radians(lat2)
@@ -106,6 +112,8 @@ def usable(places: list[dict]) -> list[dict]:
 
 def already_known(p: dict, known: list[dict]) -> bool:
     """Haben wir das Lokal schon (aus OSM, Nachtrag oder früherem Overture-Import)?"""
+    if f"osm-ovt-{p.get('id')}" in CONFIRMED:
+        return True
     for k in known:
         d = distance_m(p["lat"], p["lng"], k["lat"], k["lng"])
         if (k.get("website") and site(k["website"]) == site(p["website"])

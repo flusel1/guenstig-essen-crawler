@@ -10,7 +10,7 @@ from __future__ import annotations
 import sys
 from difflib import SequenceMatcher
 
-from .overture import SAME_PLACE_M, SAME_SITE_M, distance_m, same_address, site, tokens
+from .overture import CONFIRMED, SAME_PLACE_M, SAME_SITE_M, distance_m, same_address, site, tokens
 
 # Sagen allein nichts über das Lokal: „Bäckerei Hartmann“ ist nicht „Jona-B Bäckerei“.
 GENERIC = {"backerei", "konditorei", "metzgerei", "hotel", "biergarten", "asia", "sushi",
@@ -67,7 +67,7 @@ def without_duplicates(new: list[dict], store, lat: float, lng: float, radius_m:
 def remove_stored(store, wanted: list[str]) -> list[str]:
     """Gespeicherte Doppelte löschen (samt Gerichten). [wanted] sind Paare
     'weg=bleibt'. Gelöscht wird nur, wenn beide gespeichert sind und die Regeln
-    oben sie weiterhin für dasselbe Lokal halten."""
+    oben sie weiterhin für dasselbe Lokal halten (oder von Hand bestätigt, CONFIRMED)."""
     rows = {r["id"]: r for r in store.restaurants_for_refresh() if r.get("lat") is not None}
     gone: list[str] = []
     for pair in wanted:
@@ -75,7 +75,7 @@ def remove_stored(store, wanted: list[str]) -> list[str]:
         a, b = rows.get(drop), rows.get(keep)
         overture = [str(x).startswith("osm-ovt-") for x in (drop, keep)]
         if not a or not b or drop == keep or drop in gone or keep in gone or not (
-                in_overture(b, a) if any(overture) else same_osm_place(a, b)):
+                CONFIRMED.get(drop) == keep or (in_overture(b, a) if any(overture) else same_osm_place(a, b))):
             print(f"  übersprungen, nicht eindeutig: {pair}", file=sys.stderr)
             continue
         gone.append(drop)

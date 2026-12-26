@@ -86,3 +86,22 @@ def test_gespeicherte_doppelte_loeschen_nur_wenn_eindeutig():
     assert remove_stored(store, ["osm-ovt-1=osm-node-1", "osm-node-2=osm-node-1", "osm-node-1=osm-ovt-1",
                                  "fehlt=osm-node-1"]) == ["osm-ovt-1"]
     assert store.deleted == ["osm-ovt-1"]
+
+
+def test_von_hand_bestaetigtes_doppel():
+    from guenstig_crawler import overture as ov
+    drop, keep = next(iter(ov.CONFIRMED.items()))
+
+    class Store:
+        def restaurants_for_refresh(self):
+            return [lokal(drop, "Pizza e Pasta", "http://www.pizza-fuoco.de", lat=48.28),
+                    lokal(keep, "Fuoco", "http://www.pizza-fuoco.de/")]
+
+        def delete_restaurants(self, ids):
+            self.deleted = ids
+
+    store = Store()
+    assert remove_stored(store, [f"{drop}={keep}"]) == store.deleted == [drop]
+    place = {"id": drop.removeprefix("osm-ovt-"), "name": "Pizza e Pasta", "website": "http://www.pizza-fuoco.de",
+             "lat": 48.28, "lng": 11.434}
+    assert ov.already_known(place, [])
