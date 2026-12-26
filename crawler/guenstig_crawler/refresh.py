@@ -12,14 +12,15 @@ Webseiten abzurufen kostet nichts, nur die KI ist knapp. Deshalb:
 """
 from __future__ import annotations
 
+import re
 import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timezone
 
-from .extract import ALL_DISHES_SINCE, MAX_PRICE, MIN_PRICE, OLD_LIMIT, QuotaExhausted, is_scanned_pdf, keep_cheapest
-from .fetch import PoliteFetcher, collect_menu_sources, has_prices, site_key
+from .extract import ALL_DISHES_SINCE, MAX_PRICE, MIN_PRICE, OLD_LIMIT, QuotaExhausted, is_scanned_pdf, keep_cheapest, source_text
+from .fetch import PRICE_RE, PoliteFetcher, collect_menu_sources, has_prices, price_lines, site_key
 from .gerichte import kept_print, menu_switched, print_with_mark
 from .osm import CHAINS, EXTRA_WEBSITES
 from .website_hours import read_hours
@@ -32,6 +33,8 @@ EVERY_DISHES = 2  # übrige Lokale mit Gerichten
 PROMOTE_RESET_EMPTY = 40  # so viele zurückgesetzte Leere je Lauf vorziehen
 EVERY_EMPTY = 30  # Lokale, bei denen keine Preise gefunden wurden
 SLACK = 3 * 3600  # Läufe starten nicht sekundengenau
+SMALL_OLD_PER_RUN = 100  # so viele kleine alte Auswahlen je Lauf neu lesen (schont das Gratis-Kontingent)
+SMALL_OLD_MARGIN = 3  # so viele Preise mehr als gespeicherte Gerichte müssen auf der Seite stehen
 
 
 def needs_rerun(r: dict, max_per_restaurant: int = 0) -> bool:
@@ -58,6 +61,31 @@ def old_selection(r: dict) -> bool:
     if oldest and oldest >= ALL_DISHES_SINCE:
         return False
     return max(prices) <= MAX_PRICE or any(p < MIN_PRICE for p in prices)
+
+
+def small_old_selection(r: dict) -> bool:
+    """Vor dem 14.12.2026 gespeichert, aber weniger als 10 Gerichte. Die KI sollte
+    damals nur die günstigsten nennen und gab manchmal noch weniger zurück. Die
+    Karte kann also trotzdem länger sein (Bayern Döner Zirndorf, 26.12.2026:
+    6 Gerichte gespeichert, 41 auf der Karte)."""
+    oldest = r.get("oldest_checked")
+    return bool(r.get("dishes")) and r["dishes"] < OLD_LIMIT and bool(oldest) and oldest < ALL_DISHES_SINCE
+
+
+def prices_in_window(source) -> int:
+    """Wie viele Preise von 6 bis 16 € stehen auf dieser Seite oder in dieser PDF? (ohne KI)"""
+    count = 0
+    for line in price_lines(source_text(source)):
+        for hit in PRICE_RE.findall(line) or [line]:
+            number = re.search(r"\d+(?:[.,]\d{1,2})?", hit)
+            count += bool(number) and MIN_PRICE <= float(number.group().replace(",", ".")) <= MAX_PRICE
+    return count
+
+
+def menu_is_longer(r: dict, sources: list) -> bool:
+    """Kleine alte Auswahl, obwohl auf einer Seite deutlich mehr passende Preise stehen."""
+    return small_old_selection(r) and any(
+        prices_in_window(s) >= r["dishes"] + SMALL_OLD_MARGIN for s in sources if s.kind != "images")
 
 
 def interval_days(r: dict) -> int:
@@ -108,6 +136,7 @@ def selection_stats(rows: list[dict]) -> dict:
     return {"lokale": len(rows), "mit_gerichten": len(with_dishes),
             "gerichte": sum(r.get("dishes") or 0 for r in rows),
             "alte_auswahl": len(old), "webseiten_alte_auswahl": len(group_by_site(old)),
+            "kleine_alte_auswahl": sum(small_old_selection(r) for r in rows),
             "ueber_16": above, "unter_6": below}
 
 
@@ -223,6 +252,7 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
           f"({stats['ai_calls']} KI-Aufrufe); {stats['skipped']} geändert, aber KI-Kontingent leer; "
           f"{stats['offline']} Webseiten nicht erreichbar; "
           f"{stats.get('gewechselt', 0)} mit gleichen Preisen, aber anderen Gerichten; "
+          f"{stats.get('nachgelesen', 0)} mit zu kurzer alter Auswahl; "
           f"{stats.get('zeiten', 0)} mit neuen Öffnungszeiten von der Webseite"
           + (f"; {stats.get('ohne_scan', 0)} ohne eingescannte Karte" if only_scans else "")
           + (f"; {stats.get('ohne_fotos', 0)} ohne Foto-Karte" if only_photos else ""), file=sys.stderr)
@@ -333,6 +363,11 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
                 stats["gewechselt"] = stats.get("gewechselt", 0) + 1
                 print(f"  {first['name']}: gleiche Preise, aber andere Gerichte", file=sys.stderr)
                 changed += switched
+            if stats.get("nachgelesen", 0) < SMALL_OLD_PER_RUN and ai_left[0] > 0 and menu_is_longer(first, sources):
+                stats["nachgelesen"] = stats.get("nachgelesen", 0) + 1
+                print(f"  {first['name']}: nur {first['dishes']} Gerichte aus der alten Auswahl, Karte ist länger",
+                      file=sys.stderr)
+                changed = list(sources)
     if only_photos:
         # Nur neue Foto-Karten bezahlt lesen. Übrige Seiten behalten ihren alten
         # Fingerabdruck, damit der tägliche Lauf Änderungen dort weiter erkennt.

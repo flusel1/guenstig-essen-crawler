@@ -218,7 +218,7 @@ def test_old_ten_dish_selection_is_rerun_once():
     # schon mit der neuen Regel gespeichert: nicht noch einmal
     assert not rf.needs_rerun({"regular_prices": ten, "oldest_checked": "2026-12-14"})
     assert not rf.needs_rerun({"regular_prices": ten * 2, "oldest_checked": "2026-12-20"})
-    # weniger als 10: die Karte hatte nicht mehr
+    # weniger als 10: entscheidet sich erst an der Webseite (menu_is_longer)
     assert not rf.needs_rerun({"regular_prices": ten[:9], "oldest_checked": "2026-12-12"})
     # das teuerste über 16 €: alle bis 16 € sind schon gespeichert
     assert not rf.needs_rerun({"regular_prices": ten[:9] + [18.0], "oldest_checked": "2026-12-12"})
@@ -228,6 +228,41 @@ def test_old_ten_dish_selection_is_rerun_once():
                                  "regular_prices": [5.0, 19.0]}])
     assert stats["alte_auswahl"] == 1 and stats["gerichte"] == 12
     assert stats["ueber_16"] == 1 and stats["unter_6"] == 1
+
+
+def test_small_old_selection_is_reread_if_menu_is_longer():
+    """Bayern Döner (Zirndorf): am 10.12.2026 nur 6 der 41 Gerichte gespeichert.
+    Die Seite änderte sich nie, also blieb es dabei."""
+    long_menu = "\n".join(f"Pizza {i}\n{7 + i % 6},00€" for i in range(20)) + "\nCola\n2,50€"
+    short_menu = "\n".join(f"Pizza {i}\n8,00€" for i in range(6)) + "\nCola\n2,50€\nSteak\n24,00€"
+
+    def go(menu, checked, dishes=6):
+        same = MenuSource("https://b.de", "html", text=menu).price_fingerprint
+        r = row("b", "https://b.de", {"https://b.de": same}, dishes=dishes)
+        r["oldest_checked"] = checked
+        ex = FakeExtractor()
+        stats = run(FakeStore([r]), ex, {"https://b.de": menu})
+        return ex.calls, stats
+
+    calls, stats = go(long_menu, "2026-12-10")
+    assert calls == 1 and stats["updated"] == 1 and stats["nachgelesen"] == 1
+    assert go(long_menu, "2026-12-14")[0] == 0  # schon mit der neuen Regel gelesen: nur einmal
+    assert go(short_menu, "2026-12-10")[0] == 0  # Karte hat wirklich nicht mehr
+    assert rf.prices_in_window(MenuSource("u", "html", text="Menü 5,90 € / 9,90 €\n16,00 €\n16,50 €")) == 2
+
+
+def test_small_old_selections_are_limited_per_run(monkeypatch):
+    monkeypatch.setattr(rf, "SMALL_OLD_PER_RUN", 2)
+    menu = "\n".join(f"Pizza {i}\n9,00€" for i in range(20))
+    rows, pages = [], {}
+    for i in range(4):
+        url = f"https://b{i}.de"
+        rows.append(row(f"b{i}", url, {url: MenuSource(url, "html", text=menu).price_fingerprint}, dishes=6))
+        rows[-1]["oldest_checked"] = "2026-12-10"
+        pages[url] = menu
+    ex = FakeExtractor()
+    stats = run(FakeStore(rows), ex, pages)
+    assert ex.calls == 2 and stats["unchanged"] == 2
 
 
 def test_prices_with_one_decimal_or_without_cents_are_recognised():
