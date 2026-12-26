@@ -829,6 +829,10 @@ def main(argv: list[str] | None = None) -> int:
         from .eiscafe import clean_up
         clean_up(SupabaseStore(), delete=args.pruef_ort.strip().lower().endswith("entfernen"))
         return 0
+    if args.pruef_ort.strip().startswith("doppelt,"):  # doppelte Lokale löschen: doppelt,weg=bleibt,…
+        from .doppelt import remove_stored
+        remove_stored(SupabaseStore(), args.pruef_ort.strip().split(",")[1:])
+        return 0
     if args.pruef_ort.strip().lower() in ("gekuerzt", "gekuerzt,zuruecksetzen"):
         from .refresh import reset_shortened
         entries = json.loads((Path(__file__).parent / "gekuerzte_karten.json").read_text(encoding="utf-8"))

@@ -92,3 +92,12 @@ def test_new_in_regions_filter():
     assert not keep({"id": "osm-node-3", "lat": 48.168, "lng": 11.315, "checked_at": None})
     assert not keep({"id": "osm-ovt-4", "lat": 52.52, "lng": 13.40, "checked_at": None})
     assert keep({"id": "osm-ovt-5", "lat": 49.32, "lng": 8.41, "checked_at": None})
+
+
+def test_gleiche_adresse_weit_auseinander_ist_dasselbe_lokal():
+    a = {**p("a", "Alte Linde", 47.954, 11.268, "https://www.linde-wieling.de"), "address": "Wieling 5, 82340 Feldafing"}
+    b = {**p("b", "Alte Linde", 47.944, 11.285, "https://www.linde-wieling.de"), "address": "Wieling 5, 82340 Feldafing"}
+    assert len(ov.usable([a, b])) == 1
+    assert ov.already_known(b, [a])
+    assert not ov.already_known({**b, "address": "Hauptstr. 1, 82327 Tutzing"}, [a])
+    assert ov.address_key("Seestraße") == ("", "")

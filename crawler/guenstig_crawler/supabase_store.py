@@ -238,7 +238,7 @@ class SupabaseStore:
         dlat = radius_m / 111_000
         dlng = radius_m / (111_000 * max(0.2, math.cos(math.radians(lat))))
         return self._all("restaurants", {
-            "select": "id,name,lat,lng,website",
+            "select": "id,name,lat,lng,address,website",
             "and": f"(lat.gte.{lat - dlat},lat.lte.{lat + dlat},lng.gte.{lng - dlng},lng.lte.{lng + dlng})",
             "order": "id"})
 

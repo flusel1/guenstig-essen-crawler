@@ -52,6 +52,23 @@ def site(url: str) -> str:
     return s.split("/")[0].split("?")[0].removeprefix("www.")
 
 
+def address_key(address: str) -> tuple[str, str]:
+    """('hauptstr16', '82319') aus 'Hauptstrasse 16, 82319 Starnberg'; Straße leer ohne Hausnummer."""
+    street, _, rest = (address or "").partition(",")
+    s = unicodedata.normalize("NFKD", street.lower().replace("ß", "ss"))
+    s = re.sub(r"str(asse|\.)", "str", "".join(c for c in s if not unicodedata.combining(c)))
+    s = re.sub(r"[^a-z0-9]", "", s)
+    plz = re.search(r"\b\d{5}\b", rest)
+    return (s if re.search(r"[a-z].*\d", s) else "", plz.group() if plz else "")
+
+
+def same_address(a: dict, b: dict) -> bool:
+    """Gleiche Straße mit Hausnummer und gleiche Postleitzahl. Overture setzt
+    manche Lokale über 1 km neben ihre Adresse (Alte Linde, Tokyo Sky)."""
+    x, y = address_key(a.get("address") or ""), address_key(b.get("address") or "")
+    return bool(x[0]) and bool(x[1]) and x == y
+
+
 def clean_url(url: str) -> str:
     url = (url or "").strip()
     if not url:
@@ -80,7 +97,8 @@ def usable(places: list[dict]) -> list[dict]:
         if not w or is_junk(w) or counts.get(site(w), 0) >= CHAIN_MIN:
             continue
         if any(site(o["website"]) == site(w)
-               and distance_m(o["lat"], o["lng"], p["lat"], p["lng"]) <= SAME_SITE_M for o in out):
+               and (distance_m(o["lat"], o["lng"], p["lat"], p["lng"]) <= SAME_SITE_M
+                    or same_address(o, p)) for o in out):
             continue
         out.append(p)
     return out
@@ -90,7 +108,8 @@ def already_known(p: dict, known: list[dict]) -> bool:
     """Haben wir das Lokal schon (aus OSM, Nachtrag oder früherem Overture-Import)?"""
     for k in known:
         d = distance_m(p["lat"], p["lng"], k["lat"], k["lng"])
-        if d <= SAME_SITE_M and k.get("website") and site(k["website"]) == site(p["website"]):
+        if (k.get("website") and site(k["website"]) == site(p["website"])
+                and (d <= SAME_SITE_M or same_address(p, k))):
             return True
         if d <= SAME_PLACE_M and (tokens(p["name"]) & tokens(k["name"])):
             return True
