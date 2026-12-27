@@ -82,11 +82,14 @@ insert into regions (name, lat, lng, radius_km) values
   ('Rhein-Pfalz-Kreis Mitte', 49.4570, 8.2900, 5),
   ('Rhein-Pfalz-Kreis Nord',  49.5550, 8.3180, 6),
   ('Rhein-Pfalz-Kreis Ost',   49.4050, 8.4600, 5),
-  -- Ludwigshafen: vier kleine Kreise links vom Rhein, Mannheim bleibt außen vor.
+  -- Ludwigshafen: vier kleine Kreise links vom Rhein, Mannheim ist eine eigene Region.
   ('Ludwigshafen Mitte',      49.4780, 8.4120, 2.8),
   ('Ludwigshafen Nord',       49.5220, 8.3980, 3),
   ('Ludwigshafen West',       49.4780, 8.3550, 3.2),
-  ('Ludwigshafen Süd',        49.4430, 8.4000, 3)
+  ('Ludwigshafen Süd',        49.4430, 8.4000, 3),
+  -- Mannheim: zwei Kreise über das ganze Stadtgebiet.
+  ('Mannheim Nord',           49.5425, 8.4641, 5.6),
+  ('Mannheim Süd',            49.4700, 8.5274, 7)
 on conflict (name) do nothing;
 
 alter table regions enable row level security;
