@@ -286,7 +286,27 @@ class GeminiExtractor:
             snippet = ""  # Auszug nur einmal mitschicken
         if source.kind == "images":
             raw = drop_repeated(raw)
-        return after_ai(raw, source), hours
+        dishes = after_ai(raw, source)
+        if source.kind == "pdf":
+            dishes = self._reread_as_text(source, dishes)
+        return dishes, hours
+
+    def _reread_as_text(self, source: MenuSource, dishes: list[dict]) -> list[dict]:
+        """In gestalteten PDFs übersieht die KI manchmal den größten Teil der Karte
+        (Ruff's Imbisskarte, 27.12.2026: 6 von 14 Burgern). Dann den Text der PDF
+        noch einmal lesen lassen und die längere Liste nehmen."""
+        text = source_text(source)
+        lines = dish_lines(text)
+        if lines < MIN_DISH_LINES or len(dishes) >= lines * REREAD_BELOW or prices_detached(text):
+            return dishes
+        try:
+            data = self._parse(self._request(replace(source, kind="html", text=text, data=b"")))
+        except Exception as e:  # noqa: BLE001 – das erste Ergebnis ist da und bleibt gültig
+            print(f"    PDF-Text nicht lesbar: {e}", file=sys.stderr)
+            return dishes
+        again = after_ai(data.get("dishes") or [], source)
+        print(f"    PDF: {len(dishes)} Gerichte bei {lines} Preiszeilen, aus dem Text {len(again)}", file=sys.stderr)
+        return again if len(again) > len(dishes) else dishes
 
     def _parse(self, response: dict) -> dict:
         usage = response.get("usageMetadata", {}) if isinstance(response, dict) else {}
@@ -306,6 +326,17 @@ class GeminiExtractor:
 
 
 SCANNED_PDF_MAX_CHARS = 100  # weniger lesbarer Text in einer PDF: eingescannt (Bild)
+
+
+MIN_DISH_LINES = 10
+REREAD_BELOW = 0.4  # weniger Gerichte als dieser Anteil der Preiszeilen: noch einmal lesen
+_DISH_LINE = re.compile(r"^[^\W\d_][^\d+]{2,}?\s+(\d{1,2})[.,](\d{2})\b")
+
+
+def dish_lines(text: str) -> int:
+    """Zeilen wie "Chili Cheese  12,90" mit einem Preis von 6 bis 16 € (ohne KI gezählt)."""
+    hits = (_DISH_LINE.match(line.strip()) for line in text.splitlines())
+    return sum(6 <= float(f"{m[1]}.{m[2]}") <= 16 for m in hits if m)
 
 
 def is_scanned_pdf(source: MenuSource) -> bool:
