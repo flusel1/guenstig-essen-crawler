@@ -21,7 +21,7 @@ from datetime import date, datetime, timezone
 
 from .extract import ALL_DISHES_SINCE, MAX_PRICE, MIN_PRICE, OLD_LIMIT, QuotaExhausted, is_scanned_pdf, keep_cheapest, source_text
 from .fetch import PRICE_RE, PoliteFetcher, collect_menu_sources, has_prices, price_lines, site_key
-from .gerichte import kept_print, menu_switched, print_with_mark
+from .gerichte import kept_print, menu_switched, print_with_mark, read_too_little
 from .osm import CHAINS, EXTRA_WEBSITES
 from .website_hours import read_hours
 from .zeiten_text import NEW_TEXT, text_print
@@ -350,6 +350,7 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
     first = group[0]
     old_prints = first.get("fingerprint") or {}
     prints = {s.url: kept_print(s, old_prints.get(s.url)) for s in sources}
+    switched: list = []
     if needs_rerun(first, max_per_restaurant):
         changed = list(sources)  # alte Auswahl mit Gerichten unter 6 €: alles neu auswerten
     else:
@@ -434,6 +435,13 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
               file=sys.stderr)
         stats["skipped"] += len(group)
         return
+    for s in switched:
+        if read_too_little(s, [d["name"] for d in old if d.get("source") == s.url],
+                           [d["name"] for d in dishes if d.get("source") == s.url]):
+            print(f"  {first['name']}: KI fand zu wenige Gerichte ({len(dishes)} statt {len(old)}), "
+                  "behalte die alten", file=sys.stderr)
+            stats["skipped"] += len(group)
+            return
     if old and not dishes and not calls:
         # Preise verschwunden, ohne dass die KI gefragt wurde (z. B. Fehlerseite):
         # lieber nichts löschen und beim nächsten Lauf erneut prüfen

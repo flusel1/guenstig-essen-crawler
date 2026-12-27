@@ -51,6 +51,14 @@ def menu_switched(source: MenuSource, names: list[str], old_print: str | None) -
     return bool(missing_dishes(names, source.text) - known)
 
 
+def read_too_little(source: MenuSource, names: list[str], found: list[str]) -> bool:
+    """Fand die KI nicht einmal halb so viele Gerichte, wie von den alten noch auf der
+    Seite stehen? Bei gleichen Preisen hat sie dann etwas übersehen (Fall Shirley's
+    Submarine Sandwiches, 26.12.2026: 0 statt 30, beim nächsten Lesen wieder 35)."""
+    still_there = sum(not missing_dishes([n], source.text) for n in names)
+    return 2 * len(found) < still_there
+
+
 def print_with_mark(source: MenuSource, names: list[str]) -> str:
     """Fingerabdruck nach dem Lesen, samt den Namen, die nicht wörtlich dastehen."""
     missing = missing_dishes(names, source.text) if checkable(source) else set()

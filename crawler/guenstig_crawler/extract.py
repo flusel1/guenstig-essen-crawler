@@ -275,9 +275,9 @@ class GeminiExtractor:
         hours: dict = {}
         for part in parts:
             data = self._parse(self._request(part, snippet))
-            if not data and source.kind == "images":
-                # Sonst würde eine halbe Karte gespeichert und gälte danach als unverändert
-                raise ValueError("KI-Antwort zu einem Teil der Fotos nicht lesbar")
+            if not data:
+                # Sonst würde eine halbe oder leere Karte gespeichert und gälte danach als unverändert
+                raise ValueError("KI-Antwort nicht lesbar")
             found = data.get("dishes") or []
             if len(parts) > 1:
                 print(f"    {len(part.images)} Fotos: {len(found)} Gerichte", file=sys.stderr)

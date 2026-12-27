@@ -120,3 +120,31 @@ def test_area_crawl_keeps_marks(monkeypatch):
     prints, dishes, calls = main_mod.crawl_restaurant(
         {"website": URL}, None, ex, {URL: page(OLD).price_fingerprint}, want_hours=False, names={URL: NAMES})
     assert calls == 1 and dishes[0]["name"] == "Wiener Schnitzel" and prints[URL] == page(NEW).price_fingerprint
+
+
+def test_failed_reading_keeps_old_dishes_and_retries(monkeypatch):
+    """Shirley's Submarine Sandwiches (26.12.2026): ein Gericht gewechselt, die KI fand 0 statt 30."""
+    store, before = Store(OLD, NAMES), page(OLD).price_fingerprint
+    stats = day(monkeypatch, store, Extractor(), NEW)
+    assert stats["skipped"] == 1 and stats["updated"] == 0
+    assert len(store.dishes) == 3 and store.prints == {URL: before}
+    ex = Extractor("Wiener Schnitzel", "Linsensuppe", "Käsespätzle")
+    assert day(monkeypatch, store, ex, NEW)["updated"] == 1 and len(store.dishes) == 3
+
+
+def test_really_shorter_menu_is_saved(monkeypatch):
+    text = "Betriebsferien\nGutschein\n9,90 €\nKaffee\n7,50 €\nKuchen\n8,90 €"
+    store = Store(OLD, NAMES)
+    assert day(monkeypatch, store, Extractor(), text)["updated"] == 1 and store.dishes == []
+
+
+def test_unreadable_ai_answer_is_an_error():
+    import pytest
+    from guenstig_crawler.extract import GeminiExtractor
+
+    ex = GeminiExtractor(api_key="k")
+    ex._request = lambda *_: {"candidates": [{"content": {"parts": [{"text": '{"dishes": [{"name": "Schni'}]}}]}
+    with pytest.raises(ValueError):
+        ex.extract(page(OLD))
+    ex._request = lambda *_: {"candidates": [{"content": {"parts": [{"text": '{"dishes": []}'}]}}]}
+    assert ex.extract(page(OLD)) == []
