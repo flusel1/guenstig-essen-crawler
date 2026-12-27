@@ -28,7 +28,7 @@ from .extract import QuotaExhausted, build_extractor, keep_cheapest, source_text
 from .fetch import PoliteFetcher, _with_browser_if_needed, collect_menu_sources, has_prices, price_lines, site_key
 from .gerichte import kept_print, menu_switched, print_with_mark
 from .opening_hours import parse_opening_hours
-from .osm import CHAINS, EXTRA_WEBSITES, chain_key, fetch_chain_branches, fetch_restaurants
+from .osm import CHAINS, EXTRA_WEBSITES, chain_key, fetch_chain_branches, fetch_restaurants, is_paused
 from .supabase_store import SupabaseStore
 from .website_hours import find_hours_link, hours_from_jsonld, hours_snippet
 from math import cos, radians
@@ -304,7 +304,7 @@ def run_supabase(args) -> int:
         except RuntimeError as e:
             print(f"  übersprungen: {e}", file=sys.stderr)
             continue
-        restaurants = [r for r in found if r["website"] and not r.get("chain")]
+        restaurants = [r for r in found if r["website"] and not r.get("chain") and not is_paused(r["id"])]
         known = store.known_restaurants([r["id"] for r in restaurants])
         new = without_duplicates([r for r in restaurants if r["id"] not in known],
                                  store, area["lat"], area["lng"], args.area_radius)

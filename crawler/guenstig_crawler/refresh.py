@@ -22,7 +22,7 @@ from datetime import date, datetime, timezone
 from .extract import ALL_DISHES_SINCE, MAX_PRICE, MIN_PRICE, OLD_LIMIT, QuotaExhausted, is_scanned_pdf, keep_cheapest, source_text
 from .fetch import PRICE_RE, PoliteFetcher, collect_menu_sources, has_prices, price_lines, site_key
 from .gerichte import kept_print, menu_switched, print_with_mark, read_too_little
-from .osm import CHAINS, EXTRA_WEBSITES
+from .osm import CHAINS, EXTRA_WEBSITES, is_paused
 from .website_hours import read_hours
 from .zeiten_text import NEW_TEXT, text_print
 
@@ -175,7 +175,8 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
     only_photos: schon geprüfte Lokale ohne Gerichte abrufen und nur Speisekarten,
     die als Fotos auf der Seite stehen, auswerten (einmaliger Nachhol-Lauf)."""
     start = time.monotonic()
-    rows = [r for r in store.restaurants_for_refresh() if not is_chain_site(r["website"])]
+    rows = [r for r in store.restaurants_for_refresh()
+            if not is_chain_site(r["website"]) and not is_paused(r["id"])]
     todo = due_in_order(rows)
     if only_rerun:
         todo = [r for r in todo if needs_rerun(r, max_per_restaurant)]

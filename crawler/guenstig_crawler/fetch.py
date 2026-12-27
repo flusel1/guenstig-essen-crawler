@@ -22,6 +22,12 @@ MENU_KEYWORDS = (
     "speisekarte", "speisenkarte", "karte", "menu", "menü", "mittag", "lunch", "wochenkarte",
     "tageskarte", "angebot", "aktion", "essen", "food", "gerichte",
 )
+# Schwacher Hinweis: Seiten wie /speisen-getraenke (Gasthof Groß, Bergkirchen, 27.12.2026).
+# Kommen immer nach den Treffern oben, verdrängen also keine bisher gelesene Seite.
+WEAK_MENU_KEYWORDS = ("speise",)
+# Karten für Feiern nur nehmen, wenn nach den normalen Karten noch Platz ist: Beim
+# Gasthof Groß verdrängte Menüvorschläge.pdf sonst die Speisekarte.pdf
+PARTY_WORDS = ("vorschl", "bankett", "catering")
 MAX_PAGES_PER_SITE = 4
 # Speisekarten-PDFs, die erst auf einer Unterseite verlinkt sind
 # (z. B. /speisekarte/ ohne Preise, nur Links "Speisekarte.pdf", "Mittagsmenü.pdf")
@@ -234,7 +240,15 @@ def find_menu_links(html: str, base_url: str) -> list[str]:
                     for k in MENU_KEYWORDS if k in label)
         if score:
             scored[url] = max(scored.get(url, 0), score + (1 if is_pdf else 0))
-    return sorted(scored, key=lambda u: -scored[u])
+        elif any(k in label for k in WEAK_MENU_KEYWORDS):
+            scored.setdefault(url, 0)
+    return sorted(scored, key=lambda u: (scored[u] == 0, is_party_menu(u), -scored[u]))
+
+
+def is_party_menu(url: str) -> bool:
+    """Menüvorschläge, Bankett- oder Cateringkarte (am letzten Teil der Adresse erkannt)."""
+    name = urlparse(url).path.lower().rstrip("/").rsplit("/", 1)[-1]
+    return any(w in name for w in PARTY_WORDS)
 
 
 FOOD_PDF_WORDS = ("speise", "essen", "food", "mittag", "lunch", "menu", "menü")

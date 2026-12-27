@@ -63,6 +63,17 @@ def load_nachtrag(path: Path = NACHTRAG_PATH) -> dict[str, dict]:
 
 EXTRA_WEBSITES = load_nachtrag()
 
+# Lokale, die länger geschlossen sind: bis zu diesem Tag nicht einlesen, sonst zeigt
+# die App sie als geöffnet. Ab dem Tag liest sie das tägliche Auffrischen von selbst.
+PAUSED_UNTIL = {
+    "osm-node-7516038993": "2027-01-31",  # Gasthof Groß, Bergkirchen: Umbau bis 30.1.2027
+}
+
+
+def is_paused(restaurant_id: str, today: str | None = None) -> bool:
+    from datetime import date
+    return (today or date.today().isoformat()) < PAUSED_UNTIL.get(restaurant_id, "")
+
 
 def chain_key(tags: dict) -> str:
     """Kettenschlüssel aus Marke oder Name, sonst leer."""
