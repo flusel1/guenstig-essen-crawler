@@ -286,27 +286,7 @@ class GeminiExtractor:
             snippet = ""  # Auszug nur einmal mitschicken
         if source.kind == "images":
             raw = drop_repeated(raw)
-        dishes = after_ai(raw, source)
-        if source.kind == "pdf":
-            dishes = self._reread_as_text(source, dishes)
-        return dishes, hours
-
-    def _reread_as_text(self, source: MenuSource, dishes: list[dict]) -> list[dict]:
-        """In gestalteten PDFs übersieht die KI manchmal den größten Teil der Karte
-        (Ruff's Imbisskarte, 27.12.2026: 6 von 14 Burgern). Dann den Text der PDF
-        noch einmal lesen lassen und die längere Liste nehmen."""
-        text = source_text(source)
-        lines = dish_lines(text)
-        if lines < MIN_DISH_LINES or len(dishes) >= lines * REREAD_BELOW or prices_detached(text):
-            return dishes
-        try:
-            data = self._parse(self._request(replace(source, kind="html", text=text, data=b"")))
-        except Exception as e:  # noqa: BLE001 – das erste Ergebnis ist da und bleibt gültig
-            print(f"    PDF-Text nicht lesbar: {e}", file=sys.stderr)
-            return dishes
-        again = after_ai(data.get("dishes") or [], source)
-        print(f"    PDF: {len(dishes)} Gerichte bei {lines} Preiszeilen, aus dem Text {len(again)}", file=sys.stderr)
-        return again if len(again) > len(dishes) else dishes
+        return after_ai(raw, source), hours
 
     def _parse(self, response: dict) -> dict:
         usage = response.get("usageMetadata", {}) if isinstance(response, dict) else {}
@@ -328,15 +308,35 @@ class GeminiExtractor:
 SCANNED_PDF_MAX_CHARS = 100  # weniger lesbarer Text in einer PDF: eingescannt (Bild)
 
 
-MIN_DISH_LINES = 10
-REREAD_BELOW = 0.4  # weniger Gerichte als dieser Anteil der Preiszeilen: noch einmal lesen
-_DISH_LINE = re.compile(r"^[^\W\d_][^\d+]{2,}?\s+(\d{1,2})[.,](\d{2})\b")
+MIN_MISSED = 5  # so viele Zeilen mit Preis ohne Gericht: gezielt nachfragen ...
+MISSED_SHARE = 0.25  # ... wenn sie mindestens diesen Anteil der Karte ausmachen
+_DISH_LINE = re.compile(r"^([^\W\d_][^\d+]{2,}?)\s+(\d{1,2})[.,](\d{2})\b")
+MISSED_NOTE = """
+--- HINWEIS ---
+Diese Zeilen der Karte wurden beim ersten Lesen übersehen. Gib zu jeder das Gericht
+mit seinem Preis zurück, wenn es ein Hauptgericht ist, auch wenn es teurer als die anderen ist:
+"""
 
 
-def dish_lines(text: str) -> int:
-    """Zeilen wie "Chili Cheese  12,90" mit einem Preis von 6 bis 16 € (ohne KI gezählt)."""
+def dish_lines(text: str) -> list[tuple[str, float]]:
+    """Zeilen wie "Chili Cheese  12,90" mit einem Preis von 6 bis 16 € (ohne KI gelesen)."""
     hits = (_DISH_LINE.match(line.strip()) for line in text.splitlines())
-    return sum(6 <= float(f"{m[1]}.{m[2]}") <= 16 for m in hits if m)
+    lines = [(m[1].strip(), float(f"{m[2]}.{m[3]}")) for m in hits if m]
+    # "Alle Burger bis 8,90" ist Werbung, kein Gericht
+    return [(name, price) for name, price in lines
+            if 6 <= price <= 16 and name.split()[-1].lower() not in ("bis", "ab", "nur", "für")]
+
+
+def _is_line(dish: dict, line: tuple[str, float]) -> bool:
+    return abs(dish["price"] - line[1]) < 0.005 and bool(_words(dish["name"]) & _words(line[0]))
+
+
+def missed_lines(text: str, dishes: list[dict]) -> list[tuple[str, float]]:
+    """Zeilen mit Preis, zu denen die KI kein Gericht genannt hat. Leer, wenn es nur
+    wenige sind: Getränke und Beilagen lässt sie zu Recht weg."""
+    lines = dish_lines(text)
+    missed = [line for line in lines if not any(_is_line(d, line) for d in dishes)]
+    return missed if len(missed) >= max(MIN_MISSED, MISSED_SHARE * len(lines)) else []
 
 
 def is_scanned_pdf(source: MenuSource) -> bool:
@@ -440,6 +440,10 @@ def add_week_range(dishes: list[dict], text: str) -> list[dict]:
     return dishes
 
 
+# Beilagen, die die KI trotz Anweisung als Hauptgericht nennt (Ruff's, 27.12.2026)
+_SIDE = re.compile(r"((belgische|süßkartoffel)[- ]?)?(pommes|pommes frites)|onion rings", re.I)
+
+
 def clean_dishes(raw: list[dict]) -> list[dict]:
     """KI-Ausgabe prüfen und ins App-Format bringen. Unplausibles fliegt raus."""
     result = []
@@ -456,8 +460,9 @@ def clean_dishes(raw: list[dict]) -> list[dict]:
         if key in seen:
             continue
         seen.add(key)
+        category = str(d.get("category") or "Sonstiges")
         dish = {"name": name, "price": price,
-                "category": str(d.get("category") or "Sonstiges"),
+                "category": "Beilage" if _SIDE.fullmatch(name) else category,
                 "vegetarian": bool(d.get("vegetarian", False))}
         days = sorted({int(x) for x in d.get("days") or [] if str(x).isdigit() and 1 <= int(x) <= 7})
         if days and len(days) < 7:
@@ -687,10 +692,33 @@ class MultiExtractor:
         return self.backup and bool(self.extractors) and isinstance(self.extractors[0], GroqExtractor)
 
     def extract(self, source: MenuSource) -> list[dict]:
-        return self._first("extract", source)
+        return self._ask_missed(source, self._first("extract", source))
 
     def extract_with_hours(self, source: MenuSource, snippet: str = "") -> tuple[list[dict], dict]:
-        return self._first("extract_with_hours", source, snippet)
+        dishes, hours = self._first("extract_with_hours", source, snippet)
+        return self._ask_missed(source, dishes), hours
+
+    def _ask_missed(self, source: MenuSource, dishes: list[dict]) -> list[dict]:
+        """In gestalteten PDFs übersieht die KI manchmal einen großen Teil der Karte
+        (Ruff's Imbisskarte, 27.12.2026: alle Burger über 8,90 € fehlten). Dann mit
+        dem Text der PDF gezielt nach den übersehenen Zeilen fragen. Übernommen wird
+        nur, was mit Name und Preis zu einer dieser Zeilen passt."""
+        if source.kind != "pdf" or not dishes:
+            return dishes
+        text = source_text(source)
+        missed = missed_lines(text, dishes)
+        if not missed or prices_detached(text):
+            return dishes
+        note = MISSED_NOTE + "\n".join(f"{name} {price:.2f} €" for name, price in missed)
+        try:
+            again = self._first("extract", replace(source, kind="html", text=text + note, data=b""))
+        except Exception as e:  # noqa: BLE001 – das erste Ergebnis ist da und bleibt gültig
+            print(f"    PDF: Nachfrage fehlgeschlagen: {e}", file=sys.stderr)
+            return dishes
+        found = [d for d in again if any(_is_line(d, line) for line in missed)]
+        print(f"    PDF: {len(dishes)} Gerichte, {len(missed)} Zeilen übersehen, {len(found)} nachgetragen",
+              file=sys.stderr)
+        return dishes + add_week_range(found, text)
 
     def extract_hours(self, snippet: str) -> dict:
         return self._first("extract_hours", snippet)
