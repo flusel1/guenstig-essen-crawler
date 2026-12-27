@@ -38,6 +38,11 @@ MAX_DIST_M = 150      # weiter weg: nie
 RETRY_EMPTY_DAYS = 90
 REFRESH_ID_DAYS = 365
 
+# Dezember 2026: Die 10.000 freien Essentials-Abfragen sind verbraucht (8.681 allein
+# durch den Lauf über alle Lokale am 15.12.). Pause auf Wunsch von Michael (27.12.2026),
+# bis Googles neuer Monat beginnt (Mitternacht in Kalifornien = 8 Uhr UTC).
+PAUSED_UNTIL = datetime(2027, 1, 1, 8, tzinfo=timezone.utc)
+
 
 class QuotaExceeded(RuntimeError):
     """Google meldet: Tagesgrenze erreicht oder Schlüssel gesperrt."""
@@ -279,6 +284,10 @@ def run(store, key: str, max_essentials: int = 160, max_pro: int = 40, max_searc
         minutes: float = 20, session: requests.Session | None = None,
         once_a_day: bool = True) -> dict:
     now = datetime.now(timezone.utc)
+    if now < PAUSED_UNTIL:
+        print(f"place_ids: Pause bis {PAUSED_UNTIL:%d.%m.%Y}, Freimenge für diesen Monat verbraucht",
+              file=sys.stderr)
+        return {"pausiert": True}
     all_rows = store.restaurants_for_place_ids()
     # Höchstens ein Lauf am Tag (es gibt einen Ersatz-Lauf am Nachmittag),
     # sonst wäre die Tagesgrenze doppelt verbraucht.

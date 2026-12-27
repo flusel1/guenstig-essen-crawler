@@ -1,6 +1,21 @@
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from guenstig_crawler import place_ids as pi
+
+
+@pytest.fixture(autouse=True)
+def keine_pause(monkeypatch):
+    """Die Tests prüfen den normalen Lauf, unabhängig von einer gerade gesetzten Pause."""
+    monkeypatch.setattr(pi, "PAUSED_UNTIL", datetime(2020, 1, 1, tzinfo=timezone.utc))
+
+
+def test_pause_asks_google_nothing(monkeypatch):
+    monkeypatch.setattr(pi, "PAUSED_UNTIL", datetime.now(timezone.utc) + timedelta(days=1))
+    st, g = Store([dict(R)]), FakeGoogle(["A"], {"A": place()})
+    assert pi.run(st, "k", session=g) == {"pausiert": True}
+    assert not g.calls and not st.saved
 
 R = {"id": "osm-node-1", "name": "Ariana Pizza Haus", "lat": 48.1958, "lng": 11.3734,
      "address": "Kirchenstraße 31, 82194 Gröbenzell"}
