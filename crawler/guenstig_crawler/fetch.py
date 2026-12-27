@@ -265,7 +265,8 @@ def is_drinks_pdf(url: str) -> bool:
     return any(w in name for w in NO_FOOD_PDF_WORDS) and not any(w in name for w in FOOD_PDF_WORDS)
 
 
-def collect_menu_sources(website: str, fetcher: PoliteFetcher) -> list[MenuSource]:
+def collect_menu_sources(website: str, fetcher: PoliteFetcher, skip=None) -> list[MenuSource]:
+    """skip(url): Links auslassen, die zu einer anderen Filiale gehören (filialen.py)."""
     website = website.strip().split()[0] if website.strip() else ""
     if not website:
         return []
@@ -281,7 +282,8 @@ def collect_menu_sources(website: str, fetcher: PoliteFetcher) -> list[MenuSourc
     sources.append(MenuSource(website, "html", text=home_text, html=home_html, final_url=home.url))
     pages = [(home.url, home_html)]
     pdf_budget = MAX_SUBPAGE_PDFS
-    links = [link for link in find_menu_links(home_html, home.url) if not is_drinks_pdf(link)]
+    links = [link for link in find_menu_links(home_html, home.url)
+             if not is_drinks_pdf(link) and not (skip and skip(link))]
     for link in links[: MAX_PAGES_PER_SITE - 1]:
         r = fetcher.get(link)
         if r is None:
@@ -296,7 +298,7 @@ def collect_menu_sources(website: str, fetcher: PoliteFetcher) -> list[MenuSourc
             pages.append((getattr(r, "url", link) or link, page_html))
             if not has_prices(text) and pdf_budget > 0:
                 pdf_budget -= _add_subpage_pdfs(page_html, getattr(r, "url", link) or link,
-                                                sources, fetcher, pdf_budget)
+                                                sources, fetcher, pdf_budget, skip)
     # Weder Preise im Text noch eine PDF: Vielleicht ist die Karte als Foto eingestellt
     if not any(s.kind == "pdf" or has_prices(s.text) for s in sources):
         _add_menu_images(pages, sources, fetcher)
@@ -364,7 +366,8 @@ def _add_menu_images(pages: list[tuple[str, str]], sources: list[MenuSource], fe
             return
 
 
-def _add_subpage_pdfs(html: str, base_url: str, sources: list[MenuSource], fetcher, budget: int) -> int:
+def _add_subpage_pdfs(html: str, base_url: str, sources: list[MenuSource], fetcher, budget: int,
+                      skip=None) -> int:
     """Hat eine Speisekarten-Unterseite selbst keine Preise, stehen die Gerichte
     oft in verlinkten PDFs. Die passendsten davon (keine Wein-/Getränkekarte)
     zusätzlich holen. Gibt die Zahl der geholten PDFs zurück."""
@@ -380,7 +383,7 @@ def _add_subpage_pdfs(html: str, base_url: str, sources: list[MenuSource], fetch
             break
         name = pdf.lower().rsplit("/", 1)[-1]
         if not name.endswith(".pdf") or pdf in have or is_drinks_pdf(pdf) \
-                or any(w in name for w in NO_FOOD_PDF_WORDS):
+                or any(w in name for w in NO_FOOD_PDF_WORDS) or (skip and skip(pdf)):
             continue
         r = fetcher.get(pdf)
         if r is None:

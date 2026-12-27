@@ -21,6 +21,7 @@ from datetime import date, datetime, timezone
 
 from .extract import ALL_DISHES_SINCE, MAX_PRICE, MIN_PRICE, OLD_LIMIT, QuotaExhausted, is_scanned_pdf, keep_cheapest, source_text
 from .fetch import PRICE_RE, PoliteFetcher, collect_menu_sources, has_prices, price_lines, site_key
+from .filialen import Branches, Part, parts_of
 from .gerichte import kept_print, menu_switched, print_with_mark, read_too_little
 from .osm import CHAINS, EXTRA_WEBSITES, is_paused
 from .website_hours import read_hours
@@ -198,25 +199,29 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
     ai_left = [max_ai_calls]
     # Filialen mit gemeinsamer Webseite: Zeiten lassen sich keinem Lokal zuordnen
     single = {g[0]["id"] for g in group_by_site(rows) if len(g) == 1}
+    # Ketten: jede Filiale mit ihrer eigenen Karte (nicht in den bezahlten Einmal-Läufen)
+    branches = None if only_scans or only_photos else Branches(rows)
 
     def fetch(group: list[dict]):
         if stop.is_set():
-            return group, None, None, ""
+            return None, None, ""
         if not hasattr(local, "fetcher"):
             local.fetcher = fetcher_factory()
         try:
-            sources = collect_menu_sources(group[0]["website"], local.fetcher)
+            parts = parts_of(group, branches, local.fetcher, collect_menu_sources)
         except Exception as e:  # noqa: BLE001 – eine Webseite darf den Lauf nicht stoppen
             print(f"  {group[0]['name']}: Abruf fehlgeschlagen {e}", file=sys.stderr)
-            return group, [], None, ""
+            return [Part(group, [])], None, ""
         hours, snippet = None, ""
-        if group[0]["id"] in single and sources and sources[0].html:
+        sources = parts[0].sources
+        page = parts[0].home or (sources and sources[0].html
+                                 and (sources[0].html, sources[0].final_url or sources[0].url))
+        if group[0]["id"] in single and page:
             try:
-                hours, snippet = read_hours(sources[0].html, sources[0].final_url or sources[0].url,
-                                            local.fetcher)
+                hours, snippet = read_hours(*page, local.fetcher)
             except Exception as e:  # noqa: BLE001 – ohne Zeiten weiter, die Karte zählt
                 print(f"  {group[0]['name']}: Öffnungszeiten nicht lesbar {e}", file=sys.stderr)
-        return group, sources, hours, snippet
+        return parts, hours, snippet
 
     def out_of_time() -> bool:
         return time.monotonic() - start > max_minutes * 60
@@ -229,17 +234,19 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
                 print("Zeitlimit erreicht, Rest beim nächsten Lauf", file=sys.stderr)
                 stop.set()
                 break
-            group, sources, hours, snippet = fut.result()
-            if sources is None:
+            parts, hours, snippet = fut.result()
+            if parts is None:
                 continue
-            if not sources:  # Webseite gerade nicht erreichbar: Gerichte behalten, später erneut
-                stats["offline"] += len(group)
-                continue
-            update_web_hours(store, group[0], hours, stats, snippet)
-            _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant,
-                    force_scans=only_scans, only_photos=only_photos)
-            for s in sources:
-                s.images = []  # Speicher freigeben, sonst sammeln sich im Lauf mehrere GB Fotos an
+            if parts[0].sources:
+                update_web_hours(store, parts[0].group[0], hours, stats, snippet)
+            for part in parts:
+                if not part.sources:  # Webseite gerade nicht erreichbar: Gerichte behalten, später erneut
+                    stats["offline"] += len(part.group)
+                    continue
+                _handle(part.group, part.sources, store, extractor, stats, ai_left, max_per_restaurant,
+                        force_scans=only_scans, only_photos=only_photos, stale=part.stale, own=part.own)
+                for s in part.sources:
+                    s.images = []  # Speicher freigeben, sonst sammeln sich im Lauf mehrere GB Fotos an
             if stop_without_ai and ai_left[0] <= 0:
                 print("Keine KI mehr verfügbar, bezahlter Lauf endet", file=sys.stderr)
                 stop.set()
@@ -254,6 +261,7 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
           f"{stats['offline']} Webseiten nicht erreichbar; "
           f"{stats.get('gewechselt', 0)} mit gleichen Preisen, aber anderen Gerichten; "
           f"{stats.get('nachgelesen', 0)} mit zu kurzer alter Auswahl; "
+          f"{stats.get('filialen', 0)} mit Karte der eigenen Filiale statt einer fremden; "
           f"{stats.get('zeiten', 0)} mit neuen Öffnungszeiten von der Webseite"
           + (f"; {stats.get('ohne_scan', 0)} ohne eingescannte Karte" if only_scans else "")
           + (f"; {stats.get('ohne_fotos', 0)} ohne Foto-Karte" if only_photos else ""), file=sys.stderr)
@@ -347,7 +355,11 @@ def has_pdf_source(r: dict) -> bool:
 
 
 def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant,
-            force_scans: bool = False, only_photos: bool = False) -> None:
+            force_scans: bool = False, only_photos: bool = False,
+            stale: set | frozenset = frozenset(), own: bool = False) -> None:
+    """stale: bisherige Quellen, die zu einer anderen Filiale gehören: deren Gerichte
+    fallen weg, auch wenn sich sonst nichts geändert hat. own: sources ist die Karte
+    der eigenen Filiale (filialen.py)."""
     first = group[0]
     old_prints = first.get("fingerprint") or {}
     prints = {s.url: kept_print(s, old_prints.get(s.url)) for s in sources}
@@ -391,7 +403,7 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
         prints = {u: (fp if u in scan_urls else old_prints.get(u)) for u, fp in prints.items()}
         prints = {u: fp for u, fp in prints.items() if fp}
         print(f"  {first['name']}: Scan {', '.join(sorted(scan_urls))}", file=sys.stderr)
-    if not changed:
+    if not changed and not stale:
         for r in group:
             _save(store, r, prints, None, stats)
             stats["unchanged"] += 1
@@ -424,6 +436,8 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
     for s in changed:  # geänderte Seite ohne Preise: deren alte Gerichte fallen weg
         new_by_source.setdefault(s.url, [])
     old = store.dishes_of(first["id"]) if first.get("dishes") else []
+    if stale:
+        old = [d for d in old if d.get("source") not in stale]
     dishes = keep_cheapest(merge_dishes(old, new_by_source, set(prints)), max_per_restaurant)
     if force_scans and len(dishes) < len(old):
         # Scan-Lauf soll nur ergänzen: liest die KI weniger als vorher, alte Gerichte behalten
@@ -443,11 +457,19 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
                   "behalte die alten", file=sys.stderr)
             stats["skipped"] += len(group)
             return
+    if own and stale and not dishes:
+        print(f"  {first['name']}: Karte der Filiale ergab keine Gerichte, behalte die alten", file=sys.stderr)
+        stats["skipped"] += len(group)
+        return
     if old and not dishes and not calls:
         # Preise verschwunden, ohne dass die KI gefragt wurde (z. B. Fehlerseite):
         # lieber nichts löschen und beim nächsten Lauf erneut prüfen
         stats["skipped"] += len(group)
         return
+    if stale:
+        stats["filialen"] = stats.get("filialen", 0) + len(group)
+        print(f"  {first['name']}: {'eigene Filialkarte' if own else 'Karten anderer Filialen entfernt'}",
+              file=sys.stderr)
     print(f"  {first['name']}: geändert, {len(dishes)} Gerichte (vorher {len(old)})", file=sys.stderr)
     for s in changed:
         if s.url in prints:
@@ -502,9 +524,10 @@ def reread_by_name(store, extractor, text: str, max_per_restaurant: int = 0,
         print(f"{len(rows)} Lokale passen zu '{text}', bitte genauer angeben", file=sys.stderr)
         return stats
     fetcher = fetcher_factory()
-    for group in group_by_site(rows):
+    branches = Branches(every)
+    for part in [p for g in group_by_site(rows) for p in parts_of(g, branches, fetcher, collect_menu_sources)]:
+        group, sources = part.group, part.sources
         print(f"Neu einlesen: {', '.join(r['name'] for r in group)} ({group[0]['website']})", file=sys.stderr)
-        sources = collect_menu_sources(group[0]["website"], fetcher)
         if not sources:
             print("  Webseite nicht erreichbar, nichts geändert", file=sys.stderr)
             stats["offline"] += len(group)
