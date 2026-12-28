@@ -14,6 +14,7 @@ import sys
 import unicodedata
 
 from .eiscafe import is_ice_cafe
+from .positionen import corrected
 
 BUCKET = "overturemaps-us-west-2"
 SAME_PLACE_M = 150
@@ -125,9 +126,9 @@ def already_known(p: dict, known: list[dict]) -> bool:
 
 
 def to_restaurant(p: dict) -> dict:
-    return {"id": "osm-ovt-" + p["id"], "name": p["name"], "lat": round(p["lat"], 6),
-            "lng": round(p["lng"], 6), "address": p.get("address", ""), "phone": p.get("phone", ""),
-            "website": p["website"], "hours": {}}
+    return corrected({"id": "osm-ovt-" + p["id"], "name": p["name"], "lat": round(p["lat"], 6),
+                      "lng": round(p["lng"], 6), "address": p.get("address", ""),
+                      "phone": p.get("phone", ""), "website": p["website"], "hours": {}})
 
 
 def latest_release(fs) -> str:

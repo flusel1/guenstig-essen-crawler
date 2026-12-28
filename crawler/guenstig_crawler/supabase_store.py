@@ -565,6 +565,11 @@ class SupabaseStore:
                                    "einmal im SQL-Editor ausführen") from e
             raise
 
+    def save_position(self, restaurant_id: str, lat: float, lng: float) -> None:
+        r = self.session.patch(f"{self.url}/restaurants", params={"id": f"eq.{restaurant_id}"},
+                               json={"lat": lat, "lng": lng}, timeout=30)
+        self._check(r)
+
     def save_place_id(self, restaurant_id: str, place_id: str) -> None:
         """place_id von Google ('' = kein passender Treffer) mit Prüfzeit speichern."""
         r = self.session.patch(f"{self.url}/restaurants", params={"id": f"eq.{restaurant_id}"},
