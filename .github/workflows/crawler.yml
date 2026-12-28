@@ -57,7 +57,7 @@ on:
         type: boolean
         default: false
       leere_bezahlt_usd:
-        description: "Alle Lokale ohne Gerichte jetzt neu abrufen, mit bezahlter Gemini-KI: Kostendeckel in US-Dollar, leer = nicht; 'fotos:5' = nur Karten, die als Fotos auf der Seite stehen (hier Deckel 5 $)"
+        description: "Alle Lokale ohne Gerichte jetzt neu abrufen, mit bezahlter Gemini-KI: Kostendeckel in US-Dollar, leer = nicht; 'fotos:5' = nur Karten, die als Fotos auf der Seite stehen (hier Deckel 5 $); 'rest:3' = nur fällige Karten nachlesen, die das Gratis-Kontingent nicht geschafft hat (hier Deckel 3 $)"
         default: ""
       auswahl_bezahlt_usd:
         description: "Lokale mit alter 10er-Auswahl jetzt mit bezahlter Gemini-KI neu einlesen (alle Gerichte 6–16 €): Kostendeckel in US-Dollar, leer = nicht"
@@ -214,7 +214,7 @@ jobs:
         run: python -m guenstig_crawler --bulk --limit 20000 --workers 6 --max-cost-usd ${{ github.event.inputs.bulk_max_cost_usd }} --bulk-regions "${{ github.event.inputs.bulk_regionen }}"
 
       - name: Lokale ohne Gerichte neu abrufen (bezahlte Gemini-KI mit Kostendeckel)
-        if: ${{ github.event.inputs.leere_bezahlt_usd != '' && github.event.inputs.leere_bezahlt_usd != null && !startsWith(github.event.inputs.leere_bezahlt_usd, 'fotos:') }}
+        if: ${{ github.event.inputs.leere_bezahlt_usd != '' && github.event.inputs.leere_bezahlt_usd != null && !startsWith(github.event.inputs.leere_bezahlt_usd, 'fotos:') && !startsWith(github.event.inputs.leere_bezahlt_usd, 'rest:') }}
         working-directory: crawler
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -222,6 +222,19 @@ jobs:
           GEMINI_PRICE_IN: "0.25"
           GEMINI_PRICE_OUT: "1.50"
         run: python -m guenstig_crawler --refresh --recheck-all-empty --workers 24 --refresh-minutes 320 --refresh-ai-calls 100000 --paid-usd ${{ github.event.inputs.leere_bezahlt_usd }}
+
+      # Wie das tägliche Auffrischen, aber bezahlt: geänderte Karten, die mangels KI liegen
+      # geblieben sind. Setzt anders als der Schritt darüber keine Lokale zurück.
+      - name: Liegen gebliebene Karten nachlesen (bezahlte Gemini-KI mit Kostendeckel)
+        if: ${{ startsWith(github.event.inputs.leere_bezahlt_usd, 'rest:') }}
+        working-directory: crawler
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.1-flash-lite
+          GEMINI_PRICE_IN: "0.25"
+          GEMINI_PRICE_OUT: "1.50"
+          ZIEL: ${{ github.event.inputs.leere_bezahlt_usd }}
+        run: python -m guenstig_crawler --refresh --workers 32 --refresh-minutes 320 --refresh-ai-calls 100000 --paid-usd "${ZIEL#rest:}"
 
       # Mit dem Standardmodell (gemini-3.5-flash-lite), an dem das Lesen der Fotos getestet wurde
       - name: Foto-Speisekarten nachholen (bezahlte Gemini-KI mit Kostendeckel)
