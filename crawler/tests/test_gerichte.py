@@ -135,6 +135,8 @@ def test_failed_reading_keeps_old_dishes_and_retries(monkeypatch):
 def test_really_shorter_menu_is_saved(monkeypatch):
     text = "Betriebsferien\nGutschein\n9,90 €\nKaffee\n7,50 €\nKuchen\n8,90 €"
     store = Store(OLD, NAMES)
+    # Ganz leer wird das Lokal erst, wenn der nächste Lauf es bestätigt
+    assert day(monkeypatch, store, Extractor(), text)["leer_abwarten"] == 1 and len(store.dishes) == 3
     assert day(monkeypatch, store, Extractor(), text)["updated"] == 1 and store.dishes == []
 
 

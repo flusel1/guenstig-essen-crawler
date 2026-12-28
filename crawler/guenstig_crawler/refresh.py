@@ -262,6 +262,7 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
           f"{stats.get('gewechselt', 0)} mit gleichen Preisen, aber anderen Gerichten; "
           f"{stats.get('nachgelesen', 0)} mit zu kurzer alter Auswahl; "
           f"{stats.get('filialen', 0)} mit Karte der eigenen Filiale statt einer fremden; "
+          f"{stats.get('leer_abwarten', 0)} plötzlich ohne Gerichte (alte bleiben bis zum nächsten Lauf); "
           f"{stats.get('zeiten', 0)} mit neuen Öffnungszeiten von der Webseite"
           + (f"; {stats.get('ohne_scan', 0)} ohne eingescannte Karte" if only_scans else "")
           + (f"; {stats.get('ohne_fotos', 0)} ohne Foto-Karte" if only_photos else ""), file=sys.stderr)
@@ -403,6 +404,8 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
         prints = {u: (fp if u in scan_urls else old_prints.get(u)) for u, fp in prints.items()}
         prints = {u: fp for u, fp in prints.items() if fp}
         print(f"  {first['name']}: Scan {', '.join(sorted(scan_urls))}", file=sys.stderr)
+    if not changed and any((p or "").endswith(EMPTY_MARK) for p in old_prints.values()):
+        changed = list(sources)  # letztes Mal leer: jetzt bestätigen
     if not changed and not stale:
         for r in group:
             _save(store, r, prints, None, stats)
@@ -466,6 +469,17 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
         # lieber nichts löschen und beim nächsten Lauf erneut prüfen
         stats["skipped"] += len(group)
         return
+    if not dishes and still_valid(old) and not any((p or "").endswith(EMPTY_MARK) for p in old_prints.values()):
+        # Der Merker passt zu keinem Fingerabdruck: Der nächste Lauf liest neu und leert dann wirklich
+        print(f"  {first['name']}: jetzt 0 statt {len(old)} Gerichte, behalte die alten bis zum nächsten Lauf",
+              file=sys.stderr)
+        stats["leer_abwarten"] = stats.get("leer_abwarten", 0) + len(group)
+        for s in changed:
+            if s.url in prints:
+                prints[s.url] = s.price_fingerprint + EMPTY_MARK
+        for r in group:  # bei Ketten nur die Gerichte, die nicht von einer anderen Filiale sind
+            _save(store, r, prints, [dict(d) for d in old] if stale else None, stats)
+        return
     if stale:
         stats["filialen"] = stats.get("filialen", 0) + len(group)
         print(f"  {first['name']}: {'eigene Filialkarte' if own else 'Karten anderer Filialen entfernt'}",
@@ -477,6 +491,18 @@ def _handle(group, sources, store, extractor, stats, ai_left, max_per_restaurant
     for r in group:
         _save(store, r, prints, [dict(d) for d in dishes], stats)
         stats["updated"] += 1
+
+
+# Merker am Fingerabdruck: Beim letzten Lesen blieb kein Gericht übrig. Erst wenn der
+# nächste Lauf das bestätigt, wird das Lokal geleert (Fall Ellerfeldschänke, 28.12.2026:
+# die KI las 0 statt 9 Gerichte, beim nächsten Versuch wieder Hauptgerichte).
+EMPTY_MARK = "|leer"
+
+
+def still_valid(dishes: list[dict]) -> list[dict]:
+    """Ohne abgelaufene Wochenkarten und Aktionen: die braucht niemand zu schützen."""
+    today = date.today().isoformat()
+    return [d for d in dishes if not d.get("validTo") or d["validTo"] >= today]
 
 
 def _save(store, r, prints, dishes, stats) -> None:
