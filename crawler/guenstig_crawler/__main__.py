@@ -833,6 +833,15 @@ def main(argv: list[str] | None = None) -> int:
         from .positionen import fix_stored
         fix_stored(SupabaseStore(), save=args.pruef_ort.strip().lower().endswith("berichtigen"))
         return 0
+    if args.pruef_ort.strip().lower() == "links,entfernen":  # Webadressen, die nicht mehr dem Lokal gehören
+        from .osm import is_foreign_website
+        store = SupabaseStore()
+        bad = [r for r in store.restaurants_for_refresh() if is_foreign_website(r["id"], r["website"])]
+        for r in bad:
+            store.clear_website(r["id"])
+            print(f"  Link entfernt: {r['name']} ({r['id']}), {r['website']}", file=sys.stderr)
+        print(f"{len(bad)} Links entfernt", file=sys.stderr)
+        return 0
     if args.pruef_ort.strip().startswith("doppelt,"):  # doppelte Lokale löschen: doppelt,weg=bleibt,…
         from .doppelt import remove_stored
         remove_stored(SupabaseStore(), args.pruef_ort.strip().split(",")[1:])

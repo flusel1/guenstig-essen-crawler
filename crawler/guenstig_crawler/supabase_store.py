@@ -570,6 +570,11 @@ class SupabaseStore:
                                json={"lat": lat, "lng": lng}, timeout=30)
         self._check(r)
 
+    def clear_website(self, restaurant_id: str) -> None:
+        r = self.session.patch(f"{self.url}/restaurants", params={"id": f"eq.{restaurant_id}"},
+                               json={"website": ""}, timeout=30)
+        self._check(r)
+
     def save_place_id(self, restaurant_id: str, place_id: str) -> None:
         """place_id von Google ('' = kein passender Treffer) mit Prüfzeit speichern."""
         r = self.session.patch(f"{self.url}/restaurants", params={"id": f"eq.{restaurant_id}"},

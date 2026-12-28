@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sys
 import time
 from pathlib import Path
@@ -70,6 +71,18 @@ PAUSED_UNTIL = {
 }
 
 
+# Webadressen, die nicht mehr dem Lokal gehören: weder einlesen noch in der App verlinken,
+# auch wenn sie in OpenStreetMap noch stehen. Gilt nur für genau diese Adresse.
+FOREIGN_WEBSITES = {
+    "osm-node-4306025975": "ehli-kebap.de",  # Et Dünyasi, Berlin: leitet auf eine fremde Registrierung um (28.12.2026)
+}
+
+
+def is_foreign_website(restaurant_id: str, website: str) -> bool:
+    host = re.sub(r"^(https?://)?(www\.)?", "", (website or "").strip().lower()).split("/")[0]
+    return bool(host) and host == FOREIGN_WEBSITES.get(restaurant_id)
+
+
 def is_paused(restaurant_id: str, today: str | None = None) -> bool:
     from datetime import date
     return (today or date.today().isoformat()) < PAUSED_UNTIL.get(restaurant_id, "")
@@ -112,6 +125,8 @@ def element_to_restaurant(el: dict) -> dict | None:
         website = EXTRA_WEBSITES[rid]["website"]
         # Von Hand geprüfte Zeiten gewinnen auch gegen falsche OSM-Zeiten (Maya Gröbenzell)
         raw_hours = EXTRA_WEBSITES[rid].get("opening_hours") or raw_hours
+    if is_foreign_website(rid, website):
+        website = ""
     chain = chain_key(tags)
     if chain and not website:
         website = CHAINS[chain]["website"]
