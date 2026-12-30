@@ -76,8 +76,19 @@ _RULES: list[tuple[str, list[str]]] = [
                  "spätzle", "spaetzle", "spatzen", "knödel", "maultaschen", "schupfnudeln",
                  "würst", "krainer", "debrecziner", " wiener ", "schaschlik", "lüngerl",
                  "gröstl", "pork", "beef", " roast"]),
+    # Zuletzt: Belegtes Brot ohne Fleisch/Fisch und Obst sind keine Salate
+    # ("Gemüse Sandwich", "Fruchtplatte" standen unter Salate, Dezember 2026).
+    ("sonstiges", ["sandwich", "panini", "tramezzin", "baguette", "ciabatta", "bagel",
+                   " toast", " wrap", " wraps", "fruchtplatte", "früchteplatte", "obstplatte",
+                   "fruchtteller", "früchteteller", "obstteller", "obstsalat", "fruchtsalat",
+                   "früchtesalat"]),
 ]
 
+# Steht eines davon im Hauptteil des Namens, ist es kein Salat ("Caesar Wrap").
+_NO_SALAD = re.compile(r"sandwich|panini|tramezzin|baguette|ciabatta|bagel|\btoast|\bwraps?\b"
+                       r"|obstsalat|fruchtsalat|früchtesalat")
+# Ab hier folgen nur noch Beilagen: "Zander mit Salat" ist kein Salat.
+_SIDES = re.compile(r"\b(?:mit|dazu|inkl|inklusive|with)\b")
 
 
 def _pattern(word: str) -> re.Pattern:
@@ -88,11 +99,23 @@ def _pattern(word: str) -> re.Pattern:
 _PATTERNS = [(kind, [_pattern(w) for w in words]) for kind, words in _RULES]
 
 
+def is_salad(text: str) -> bool:
+    """Ist das Gericht selbst ein Salat, nicht nur die Beilage oder ein Brot?"""
+    main = _SIDES.split(text, maxsplit=1)[0]
+    if not main.strip():  # Name beginnt mit "Mit ..."
+        main = text
+    salad = dict(_PATTERNS)["salat"]
+    return any(p.search(main) for p in salad) and not _NO_SALAD.search(main)
+
+
 def rule_kind(name: str) -> str | None:
     """Kategorie nach Stichwort im Namen, None wenn keins passt."""
     text = " " + (name or "").lower() + " "
     for kind, patterns in _PATTERNS:
-        if any(p.search(text) for p in patterns):
+        if kind == "salat":
+            if is_salad(text):
+                return kind
+        elif any(p.search(text) for p in patterns):
             return kind
     return None
 
@@ -103,8 +126,10 @@ pizza (Pizza, Flammkuchen), pasta (italienische Nudeln, Lasagne, Gnocchi; Risott
 burger, doener (Döner, Dürüm, Kebab, Gyros, Falafel, Balkan-Grill), schnitzel,
 fleisch (Fleischgerichte, Braten, Steak, Geflügel, Wurst, bayerische/deutsche Hausmannskost),
 fisch (Fisch und Meeresfrüchte), asiatisch (chinesisch, thai, vietnamesisch, japanisch,
-koreanisch, indisch, Currys, Sushi), salat, suppe (Suppen und Eintöpfe),
-sonstiges (alles andere, z. B. Risotto, Bowls, Wraps, Aufläufe, Mittagsmenüs ohne Angabe).
+koreanisch, indisch, Currys, Sushi),
+salat (nur echte Salate; ein Gericht mit Salat als Beilage, belegte Brote und Obst sind KEIN Salat),
+suppe (Suppen und Eintöpfe),
+sonstiges (alles andere, z. B. Risotto, Bowls, Wraps, Sandwiches, Obst, Aufläufe, Mittagsmenüs ohne Angabe).
 Antworte NUR mit JSON in der Form {"k": {"<Gericht>": "<schlüssel>", ...}}
 und ordne JEDES Gericht genau einmal zu."""
 
@@ -180,9 +205,22 @@ MIN_KNOWN = 3      # so viele eingeordnete Gerichte braucht das Lokal mindestens
 MIN_SHARE = 0.7    # Anteil der häufigsten Kategorie daran
 
 
+def _not_a_salad(name: str) -> str | None:
+    """Richtige Kategorie, wenn ein als Salat gespeichertes Gericht sicher keiner
+    ist, sonst None (z. B. "Tomate Mozzarella": Einordnung der KI bleibt)."""
+    rule = rule_kind(name)
+    if rule:
+        return rule if rule != "salat" else None
+    text = " " + name.lower() + " "
+    only_side = any(p.search(text) for p in dict(_PATTERNS)["salat"])
+    return "sonstiges" if only_side else None
+
+
 def kinds_from_context(rows: list[dict]) -> dict[int, str]:
     """rows: {id, restaurant_id, name, kind}. Ergebnis: Gericht-id -> neue Kategorie
-    für Gerichte ohne bzw. mit "sonstiges"."""
+    für Gerichte ohne bzw. mit "sonstiges", dazu falsch als Salat gespeicherte.
+    "salat" wird nie nur wegen der übrigen Karte vergeben: in einem Café mit
+    vielen Salaten ist die Fruchtplatte trotzdem keiner."""
     by_restaurant: dict[str, list[dict]] = {}
     for row in rows:
         by_restaurant.setdefault(row["restaurant_id"], []).append(row)
@@ -192,9 +230,16 @@ def kinds_from_context(rows: list[dict]) -> dict[int, str]:
         open_rows = []
         for d in dishes:
             kind = d.get("kind")
+            if kind == "salat" and (right := _not_a_salad(d.get("name") or "")):
+                result[d["id"]] = kind = right
+                if right == "sonstiges":
+                    continue
             if kind in (None, "sonstiges"):
                 rule = rule_kind(d.get("name") or "")
-                if rule:
+                if rule == "sonstiges":  # steht fest, nicht nach der übrigen Karte
+                    if kind is None:
+                        result[d["id"]] = rule
+                elif rule:
                     result[d["id"]] = rule
                     known[rule] = known.get(rule, 0) + 1
                 else:
@@ -205,7 +250,7 @@ def kinds_from_context(rows: list[dict]) -> dict[int, str]:
         if not open_rows or total < MIN_KNOWN:
             continue
         top, count = max(known.items(), key=lambda kv: kv[1])
-        if count / total >= MIN_SHARE:
+        if count / total >= MIN_SHARE and top != "salat":
             for d in open_rows:
                 result[d["id"]] = top
     return result
@@ -220,7 +265,7 @@ def run_context(store) -> int:
         by_kind.setdefault(kind, []).append(dish_id)
     for kind, ids in by_kind.items():
         store.set_kind_for_ids(ids, kind)
-    print(f"Lokal-Kontext: {len(changes)} Gerichte von Sonstiges umsortiert "
+    print(f"Lokal-Kontext: {len(changes)} Gerichte umsortiert "
           + ", ".join(f"{k} {len(v)}" for k, v in sorted(by_kind.items())), file=sys.stderr)
     return len(changes)
 

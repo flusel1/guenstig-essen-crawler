@@ -133,3 +133,37 @@ def test_lokal_kontext():
         {"id": 9, "restaurant_id": "m", "name": "Hausplatte", "kind": "sonstiges"},
     ]
     assert kinds_from_context(rows) == {4: "asiatisch", 5: "asiatisch"}
+
+
+def test_kein_salat():
+    # Michael, 30.12.2026: standen in der App unter "Salate"
+    assert rule_kind("Gemüse Sandwich") == "sonstiges"
+    assert rule_kind("Fruchtplatte") == "sonstiges"
+    assert rule_kind("Obstsalat") == "sonstiges"
+    assert rule_kind("Caesar Wrap") == "sonstiges"
+    # Salat nur als Beilage
+    assert rule_kind("Zander mit Salat") == "fisch"
+    assert rule_kind("Leberkäse mit Kartoffelsalat") == "fleisch"
+    assert rule_kind("Hähnchen Sandwich mit Salat") == "fleisch"
+    assert rule_kind("Ofenkartoffel mit Salat") is None  # entscheidet die KI
+    # echte Salate bleiben
+    for n in ["Salat mit Weichkäse", "Salat mit Hähnchen", "Gemischter Salat mit Baguette",
+              "Hähnchenstreifen auf Blattsalat", "Tomaten und Gurkensalat", "Insalata Mista",
+              "Wurstsalat", "Mit Käse gefüllter Salat"]:
+        assert rule_kind(n) == "salat", n
+
+
+def test_falsche_salate_werden_berichtigt():
+    from guenstig_crawler.kategorie import kinds_from_context
+    names = ["Gemüse Sandwich", "Fruchtplatte", "Zander mit Salat", "Ofenkartoffel mit Salat",
+             "Tomaten Mozzarella", "Salat mit Weichkäse", "Bunter Salat", "Griechischer Salat",
+             "Thunfischsalat", "Nudelsalat"]
+    rows = [{"id": i, "restaurant_id": "m", "name": n, "kind": "salat"} for i, n in enumerate(names)]
+    rows += [{"id": 20, "restaurant_id": "m", "name": "Hausteller", "kind": "sonstiges"},
+             {"id": 21, "restaurant_id": "m", "name": "Obstplatte", "kind": None}]
+    changes = kinds_from_context(rows)
+    # "Hausteller" wird nicht zum Salat, nur weil das Lokal viele Salate hat
+    assert changes == {0: "sonstiges", 1: "sonstiges", 2: "fisch", 3: "sonstiges", 21: "sonstiges"}
+    for r in rows:
+        r["kind"] = changes.get(r["id"], r["kind"])
+    assert kinds_from_context(rows) == {}  # zweiter Lauf ändert nichts mehr
