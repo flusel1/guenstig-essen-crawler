@@ -273,3 +273,16 @@ def test_forget_empty_since_loescht_keine_lokale_mit_gerichten():
     st = SupabaseStore("https://x.supabase.co", "geheim", session=s)
     assert st.forget_empty_since("2026-12-01T00:00:00Z") == 0
     assert not [c for c in s.calls if c[0] == "DELETE"]
+
+
+def test_empty_phone_does_not_overwrite_stored_one(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://x.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_KEY", "k")
+    store = SupabaseStore()
+    sent = []
+    ok = type("R", (), {"status_code": 201, "text": ""})()
+    store.session.post = lambda url, **kw: sent.append(kw["json"]) or ok
+    r = {"id": "a", "name": "N", "lat": 1, "lng": 2, "address": "", "phone": "", "website": "w", "hours": {}}
+    store.save_restaurant(r, {}, None)
+    store.save_restaurant({**r, "phone": "+49891112223"}, {}, None)
+    assert "phone" not in sent[0] and sent[1]["phone"] == "+49891112223"

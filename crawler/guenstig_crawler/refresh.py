@@ -24,6 +24,7 @@ from .fetch import PRICE_RE, PoliteFetcher, collect_menu_sources, has_prices, pr
 from .filialen import Branches, Part, parts_of
 from .gerichte import kept_print, menu_switched, print_with_mark, read_too_little
 from .osm import CHAINS, EXTRA_WEBSITES, is_paused
+from .telefon import Areas, read_phone
 from .website_hours import read_hours
 from .zeiten_text import NEW_TEXT, text_print
 
@@ -196,6 +197,8 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
     stats = {"checked": 0, "unchanged": 0, "updated": 0, "ai_calls": 0, "skipped": 0, "offline": 0}
     stop = threading.Event()
     local = threading.local()
+    phone_lock = threading.Lock()
+    areas = Areas(rows)
     ai_left = [max_ai_calls]
     # Filialen mit gemeinsamer Webseite: Zeiten lassen sich keinem Lokal zuordnen
     single = {g[0]["id"] for g in group_by_site(rows) if len(g) == 1}
@@ -221,6 +224,19 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
                 hours, snippet = read_hours(*page, local.fetcher)
             except Exception as e:  # noqa: BLE001 – ohne Zeiten weiter, die Karte zählt
                 print(f"  {group[0]['name']}: Öffnungszeiten nicht lesbar {e}", file=sys.stderr)
+        r = group[0]
+        if page and len(group) == 1 and not (r.get("phone") or "").strip() and branches and not branches.view(r):
+            # Nur wenn die Webseite einem einzigen Lokal gehört, sonst wäre es
+            # vielleicht die Nummer einer anderen Filiale. Gespeichert wird sie
+            # zusammen mit der Karte (_save).
+            try:
+                phone = read_phone(*page, local.fetcher)
+                r["phone"] = phone if areas.fits(phone, r) else ""
+            except Exception as e:  # noqa: BLE001
+                print(f"  {r['name']}: Telefonnummer nicht lesbar {e}", file=sys.stderr)
+            if r.get("phone"):
+                with phone_lock:
+                    stats["telefon"] = stats.get("telefon", 0) + 1
         return parts, hours, snippet
 
     def out_of_time() -> bool:
@@ -263,7 +279,8 @@ def run_refresh(store, extractor, *, workers: int = 12, max_minutes: float = 30,
           f"{stats.get('nachgelesen', 0)} mit zu kurzer alter Auswahl; "
           f"{stats.get('filialen', 0)} mit Karte der eigenen Filiale statt einer fremden; "
           f"{stats.get('leer_abwarten', 0)} plötzlich ohne Gerichte (alte bleiben bis zum nächsten Lauf); "
-          f"{stats.get('zeiten', 0)} mit neuen Öffnungszeiten von der Webseite"
+          f"{stats.get('zeiten', 0)} mit neuen Öffnungszeiten von der Webseite; "
+          f"{stats.get('telefon', 0)} mit neuer Telefonnummer von der Webseite"
           + (f"; {stats.get('ohne_scan', 0)} ohne eingescannte Karte" if only_scans else "")
           + (f"; {stats.get('ohne_fotos', 0)} ohne Foto-Karte" if only_photos else ""), file=sys.stderr)
     return stats

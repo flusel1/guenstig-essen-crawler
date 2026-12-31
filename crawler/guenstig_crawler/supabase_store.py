@@ -85,6 +85,8 @@ class SupabaseStore:
     def save_restaurant(self, restaurant: dict, fingerprint: dict, dishes: list[dict] | None) -> None:
         """Restaurant speichern. dishes=None heißt: Karte unverändert, Gerichte behalten."""
         row = {k: restaurant[k] for k in ("id", "name", "lat", "lng", "address", "phone", "website", "hours")}
+        if not row["phone"]:
+            row.pop("phone")  # eine von der Webseite gelesene Nummer nicht mit leer überschreiben
         row["fingerprint"] = fingerprint
         row["checked_at"] = datetime.now(timezone.utc).isoformat()
         if "web_hours" in restaurant and self.web_hours_column:
