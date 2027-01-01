@@ -11,11 +11,12 @@ import sys
 import time
 import urllib.robotparser
 from dataclasses import dataclass, field
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urlparse
 
 import requests
 from bs4 import BeautifulSoup
 
+from .adressen import join_url
 from .osm import USER_AGENT
 
 MENU_KEYWORDS = (
@@ -229,7 +230,7 @@ def find_menu_links(html: str, base_url: str) -> list[str]:
     host = urlparse(base_url).netloc
     scored: dict[str, int] = {}
     for a in soup.find_all("a", href=True):
-        url = urljoin(base_url, a["href"]).split("#")[0]
+        url = join_url(base_url, a["href"]).split("#")[0]
         if urlparse(url).scheme not in ("http", "https"):
             continue
         is_pdf = url.lower().endswith(".pdf")
@@ -317,7 +318,7 @@ def find_menu_images(html: str, page_url: str) -> list[str]:
     menu_page = any(w in unquote(urlparse(page_url).path).lower() for w in IMAGE_PAGE_WORDS)
     found: list[str] = []
     for img in soup.find_all("img"):
-        url = urljoin(page_url, _largest_image(img))
+        url = join_url(page_url, _largest_image(img))
         if urlparse(url).scheme not in ("http", "https"):
             continue  # z. B. eingebettete Platzhalter (data:)
         name = (unquote(urlparse(url).path).rsplit("/", 1)[-1] + " " + str(img.get("alt") or "")).lower()
@@ -334,7 +335,7 @@ def _largest_image(img) -> str:
     link = img.find_parent("a")
     for tag, attr in ((link, "data-href"), (link, "href"), (img, "data-href")):
         value = str(tag.get(attr) or "") if tag is not None else ""
-        if re.search(r"\.(?:jpe?g|png|webp)$", urlparse(value).path, re.I):
+        if re.search(r"\.(?:jpe?g|png|webp)$", urlparse(join_url("", value)).path, re.I):
             return value
     best, best_width = "", 0.0
     # Trennung nur an Komma mit Leerraum: Bildadressen dürfen selbst Kommas enthalten

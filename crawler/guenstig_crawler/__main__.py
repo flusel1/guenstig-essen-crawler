@@ -327,6 +327,10 @@ def run_supabase(args) -> int:
             except ExtractionFailed:
                 budget -= 1
                 continue
+            except Exception as e:  # noqa: BLE001 – ein Lokal darf den Lauf nicht stoppen
+                print(f"    Abruf fehlgeschlagen: {e}", file=sys.stderr)
+                budget -= 1
+                continue
             ai_calls += calls
             budget -= 1
             if dishes is not None:

@@ -22,11 +22,12 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from functools import lru_cache
-from urllib.parse import unquote, urljoin, urlparse
+from urllib.parse import unquote, urlparse
 
 from bs4 import BeautifulSoup
 
 from . import fetch
+from .adressen import join_url
 from .fetch import (MenuSource, collect_menu_sources, find_menu_links, is_drinks_pdf, price_lines, site_key,
                     visible_text)
 
@@ -234,7 +235,7 @@ def _numbers_kept(text: str) -> str:
 
 def _links(html: str, base: str):
     for a in BeautifulSoup(html, "html.parser").find_all("a", href=True):
-        url = urljoin(base, a["href"]).split("#")[0]
+        url = join_url(base, a["href"]).split("#")[0]
         if urlparse(url).scheme in ("http", "https"):
             yield url, a.get_text(" ").strip()
 
@@ -273,7 +274,7 @@ def links_beside_address(html: str, base: str, view: View) -> list[str]:
                 anchors = list(box.find_all("a", href=True))
                 if box.name == "a" and box.get("href"):
                     anchors.append(box)
-                urls = [urljoin(base, a["href"]).split("#")[0] for a in anchors]
+                urls = [join_url(base, a["href"]).split("#")[0] for a in anchors]
                 urls = [u for u in urls if urlparse(u).scheme in ("http", "https")
                         and (_is_pdf(u) or (_same_host(u, base) and _path(u).strip("/")))
                         and site_key(u) != site_key(base)]

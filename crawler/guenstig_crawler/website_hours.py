@@ -15,6 +15,7 @@ import re
 
 from bs4 import BeautifulSoup
 
+from .adressen import join_url
 from .opening_hours import parse_opening_hours
 
 HOURS_LINK_WORDS = ("öffnungszeit", "oeffnungszeit", "kontakt", "contact", "anfahrt", "about", "über uns")
@@ -182,13 +183,13 @@ def hours_snippet(html: str) -> str:
 
 def find_hours_link(html: str, base_url: str) -> str | None:
     """Link zu einer Seite wie "Öffnungszeiten" oder "Kontakt" auf derselben Webseite."""
-    from urllib.parse import urljoin, urlparse
+    from urllib.parse import urlparse
 
     soup = BeautifulSoup(html, "html.parser")
     host = urlparse(base_url).netloc
     best, best_score = None, 0
     for a in soup.find_all("a", href=True):
-        url = urljoin(base_url, a["href"]).split("#")[0]
+        url = join_url(base_url, a["href"]).split("#")[0]
         if urlparse(url).netloc != host or url.lower().endswith(".pdf"):
             continue
         label = (a.get_text(" ") + " " + url).lower()

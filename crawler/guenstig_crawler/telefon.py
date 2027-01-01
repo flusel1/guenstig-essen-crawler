@@ -17,10 +17,11 @@ from __future__ import annotations
 import json
 import re
 from math import cos, radians
-from urllib.parse import unquote, urljoin, urlparse
+from urllib.parse import unquote, urlparse
 
 from bs4 import BeautifulSoup
 
+from .adressen import join_url
 from .website_hours import _walk, all_text
 
 # "Telefon", "Tel.", "Fon", "Phone", "Mobil", aber nicht "Telefax"
@@ -142,7 +143,7 @@ def _contact_links(html: str, base_url: str) -> list[tuple[str, bool]]:
     out: list[tuple[str, bool]] = []
     for wanted in (("kontakt", "contact"), ("impressum", "imprint")):
         for a in soup.find_all("a", href=True):
-            url = urljoin(base_url, a["href"]).split("#")[0]
+            url = join_url(base_url, a["href"]).split("#")[0]
             if urlparse(url).netloc != host or url.lower().endswith(".pdf"):
                 continue
             if any(w in (a.get_text(" ") + " " + url).lower() for w in wanted):
